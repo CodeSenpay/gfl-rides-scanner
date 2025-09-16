@@ -4,29 +4,39 @@ import {
 } from "@/src/components/toastMessage";
 import { useAuth } from "@/src/context/AuthContext";
 import api from "@/src/services/apiClient";
+import { CameraView, useCameraPermissions } from "expo-camera";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Image, Text, TextInput, View } from "react-native";
+import {
+  Animated,
+  Easing,
+  Image,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+
 export default function ScannerScreen() {
   const [dots, setDots] = useState("");
   const [isPausedUI, setIsPausedUI] = useState(false);
   const [countdown, setCountdown] = useState(0);
-  const [editable, setEditable] = useState(true); // <- NEW
+  const [scannedData, setScannedData] = useState<string | null>(null);
 
   const { user } = useAuth();
+
+  // Camera permissions
+  const [permission, requestPermission] = useCameraPermissions();
+
   // animations
   const pulse = useRef(new Animated.Value(1)).current;
   const fade = useRef(new Animated.Value(0)).current;
 
   // scanner refs
-  const inputRef = useRef<TextInput>(null);
-  const remainderRef = useRef("");
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownIntRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isPausedRef = useRef(false);
 
-  const END_GAP_MS = 150;
   const PAUSE_MS = 5000;
 
   useEffect(() => {
@@ -65,12 +75,7 @@ export default function ScannerScreen() {
   }, [fade]);
 
   useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
     return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
       if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
       if (countdownIntRef.current) clearInterval(countdownIntRef.current);
     };
@@ -79,16 +84,7 @@ export default function ScannerScreen() {
   const startPause = () => {
     isPausedRef.current = true;
     setIsPausedUI(true);
-    setEditable(false); // <- hard-disable native edits
     setCountdown(PAUSE_MS / 1000);
-
-    if (timerRef.current) clearTimeout(timerRef.current);
-
-    remainderRef.current = "";
-    // Clear & blur so HID keystrokes have nowhere to go
-    inputRef.current?.clear?.();
-    inputRef.current?.setNativeProps?.({ text: "" });
-    inputRef.current?.blur?.(); // <- critical to avoid HID typing into it
 
     if (countdownIntRef.current) clearInterval(countdownIntRef.current);
     countdownIntRef.current = setInterval(() => {
@@ -105,23 +101,21 @@ export default function ScannerScreen() {
     pauseTimerRef.current = setTimeout(() => {
       isPausedRef.current = false;
       setIsPausedUI(false);
-      setEditable(true); // <- re-enable input
-      // slight delay helps avoid stray queued events on some devices
-      setTimeout(() => inputRef.current?.focus?.(), 0);
+      setScannedData(null);
     }, PAUSE_MS);
   };
 
-  const handleScan = (raw: string) => {
-    const id = raw.replace(/[\r\n]/g, "").trim();
+  const handleScan = (data: string) => {
+    const id = data.trim();
     if (!id) return;
-    console.log("Scanned RFID value:", id);
+    console.log("Scanned QR code value:", id);
     validateTransaction(id);
     startPause();
   };
 
-  const validateTransaction = async (rfid: string) => {
+  const validateTransaction = async (qrData: string) => {
     const data = {
-      cardUid: rfid,
+      cardUid: qrData,
       amount: 1,
       operatorId: user?.accountCode || "unknown",
     };
@@ -147,25 +141,42 @@ export default function ScannerScreen() {
     }
   };
 
-  const flushIdle = () => {
-    console.log("Flushing idle");
-    console.log({ isPaused: isPausedRef.current });
+  const handleBarCodeScanned = ({ data }: { data: string }) => {
     if (isPausedRef.current) return;
-    const id = remainderRef.current.trim();
-    if (id) handleScan(id);
-    remainderRef.current = "";
-    inputRef.current?.clear?.();
-    inputRef.current?.setNativeProps?.({ text: "" });
-    inputRef.current?.focus?.();
+
+    setScannedData(data);
+    handleScan(data);
   };
 
-  const scheduleIdleFlush = () => {
-    console.log("Scheduling idle flush");
-    console.log({ isPaused: isPausedRef.current });
-    if (isPausedRef.current) return;
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(flushIdle, END_GAP_MS);
-  };
+  if (!permission) {
+    return <View />;
+  }
+
+  if (!permission.granted) {
+    return (
+      <LinearGradient
+        colors={["#ff9a9e", "#8e44ad", "#fbc531"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+          padding: 20,
+        }}
+      >
+        <Text className="text-white text-lg mb-4 text-center">
+          We need your permission to use the camera for QR code scanning
+        </Text>
+        <TouchableOpacity
+          className="bg-blue-600 px-6 py-3 rounded-lg"
+          onPress={requestPermission}
+        >
+          <Text className="text-white text-base">Grant Camera Permission</Text>
+        </TouchableOpacity>
+      </LinearGradient>
+    );
+  }
 
   return (
     <LinearGradient
@@ -182,63 +193,82 @@ export default function ScannerScreen() {
         />
 
         <Animated.View style={{ opacity: fade, transform: [{ scale: pulse }] }}>
-          <Text className="text-white text-2xl font-semibold tracking-wider">
-            {isPausedUI ? `Processing… ${countdown || ""}` : `Scanning${dots}`}
+          <Text className="text-white text-2xl font-semibold tracking-wider text-center mb-4">
+            {isPausedUI
+              ? `Processing… ${countdown || ""}`
+              : `Scan QR Code${dots}`}
           </Text>
         </Animated.View>
 
-        <TextInput
-          ref={inputRef}
-          editable={editable} // <- NEW
-          onFocus={() => {
-            // If something tried to focus while paused, immediately blur
-            if (isPausedRef.current) inputRef.current?.blur?.();
-          }}
-          onChangeText={(t) => {
-            // If paused or non-editable, nuke anything that slipped in
-            if (isPausedRef.current || !editable) {
-              inputRef.current?.setNativeProps?.({ text: "" });
-              remainderRef.current = "";
-              return;
-            }
+        <View style={styles.cameraContainer}>
+          {!isPausedUI ? (
+            <CameraView
+              style={styles.camera}
+              facing="back" // Use string literal instead of CameraType enum
+              onBarcodeScanned={
+                isPausedRef.current ? undefined : handleBarCodeScanned
+              }
+              barcodeScannerSettings={{
+                barcodeTypes: ["qr"],
+              }}
+            >
+              <View style={styles.overlay}>
+                <View style={styles.scanFrame} />
+              </View>
+            </CameraView>
+          ) : (
+            <View style={styles.pausedOverlay}>
+              <Text className="text-white text-lg font-semibold text-center">
+                Processing scanned data...
+              </Text>
+              <Text className="text-white text-sm mt-2">
+                Resuming in {countdown} seconds
+              </Text>
+            </View>
+          )}
+        </View>
 
-            const normalized = t.replace(/\r/g, "");
-            const parts = normalized.split("\n");
-
-            for (let i = 0; i < parts.length - 1; i++) {
-              const segment = parts[i].trim();
-              if (segment) handleScan(segment);
-              if (isPausedRef.current) break; // scan triggered pause
-            }
-
-            if (!isPausedRef.current) {
-              const remainder = parts[parts.length - 1] ?? "";
-              remainderRef.current = remainder;
-              inputRef.current?.setNativeProps?.({ text: remainder });
-              scheduleIdleFlush();
-            } else {
-              inputRef.current?.setNativeProps?.({ text: "" });
-              remainderRef.current = "";
-            }
-          }}
-          onSubmitEditing={() => {
-            console.log({ isPaused: isPausedRef.current });
-            if (isPausedRef.current || !editable) return;
-            if (timerRef.current) clearTimeout(timerRef.current);
-            flushIdle();
-          }}
-          blurOnSubmit={false}
-          autoFocus
-          showSoftInputOnFocus={false}
-          style={{ position: "absolute", width: 1, height: 1, opacity: 0 }}
-          caretHidden
-          importantForAutofill="no"
-          autoCorrect={false}
-          autoCapitalize="none"
-          keyboardType="visible-password"
-          multiline={false}
-        />
+        {scannedData && !isPausedUI && (
+          <Text className="text-white text-sm mt-4 text-center">
+            Last scanned: {scannedData}
+          </Text>
+        )}
       </View>
     </LinearGradient>
   );
 }
+
+const styles = StyleSheet.create({
+  cameraContainer: {
+    width: 300,
+    height: 300,
+    borderRadius: 20,
+    overflow: "hidden",
+    marginVertical: 20,
+    backgroundColor: "#000",
+  },
+  camera: {
+    flex: 1,
+  },
+  overlay: {
+    flex: 1,
+    backgroundColor: "transparent",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  scanFrame: {
+    width: 200,
+    height: 200,
+    borderWidth: 2,
+    borderColor: "#fff",
+    borderRadius: 10,
+    backgroundColor: "transparent",
+  },
+  pausedOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.8)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+});
