@@ -1,3 +1,4 @@
+import { toastConfig } from "@/src/config/toast-config";
 import { AuthProvider } from "@/src/context/AuthContext";
 import { Stack } from "expo-router";
 import { Toast } from "react-native-toast-message/lib/src/Toast";
@@ -20,7 +21,7 @@ export default function RootLayout() {
           options={{ headerShown: false, statusBarHidden: true }}
         />
       </Stack>
-      <Toast />
+      <Toast config={toastConfig} autoHide={true} />
     </AuthProvider>
   );
 }

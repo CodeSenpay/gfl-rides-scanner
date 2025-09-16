@@ -4,9 +4,10 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { tokenService } from "../services/apiClient";
 
 type User = {
-  type: string;
   accountCode: string;
   fullName: string;
+  station: string;
+  type: string;
 };
 
 interface AuthContextType {

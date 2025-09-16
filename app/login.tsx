@@ -54,6 +54,7 @@ export default function Login() {
         }
       );
 
+      console.log(response.data);
       if (response.data.status === 0) {
         showErrorMessage("Login Error", response.data.message);
         return;
@@ -63,6 +64,7 @@ export default function Login() {
           type: response.data.responseData.type,
           accountCode: response.data.responseData.accountCode,
           fullName: response.data.responseData.fullName,
+          station: response.data.responseData.station,
         };
         showSuccessMessage("Login Success", response.data.message);
         await login(response.headers["authorization"], user);

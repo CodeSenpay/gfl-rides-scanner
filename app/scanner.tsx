@@ -37,7 +37,7 @@ export default function ScannerScreen() {
   const countdownIntRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isPausedRef = useRef(false);
 
-  const PAUSE_MS = 5000;
+  const PAUSE_MS = 3000;
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -116,7 +116,6 @@ export default function ScannerScreen() {
   const validateTransaction = async (qrData: string) => {
     const data = {
       cardUid: qrData,
-      amount: 1,
       operatorId: user?.accountCode || "unknown",
     };
 
@@ -131,9 +130,7 @@ export default function ScannerScreen() {
       if (response.data.status === 1) {
         showSuccessMessage(
           "Scan Success",
-          `${response.data.message} 
-          balance: ${response.data.responseData.balance}
-        `
+          `balance: ${response.data.responseData.balance}`
         );
       }
     } catch (error) {

@@ -38,6 +38,9 @@ export default function Dashboard() {
         <Text className="text-white text-lg mb-6 font-semibold">
           Welcome, {user?.fullName} ({user?.type})
         </Text>
+        <Text className="text-white text-lg mb-6 font-semibold">
+          Ride Type: ({user?.station})
+        </Text>
         {/* Start Scanning Button */}
         <View className="flex flex-col gap-8">
           <TouchableOpacity
