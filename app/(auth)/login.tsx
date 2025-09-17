@@ -30,10 +30,10 @@ export default function Login() {
   const logoScale = useRef(new Animated.Value(0.9)).current;
 
   const handleLogin = async () => {
-    const url = process.env.EXPO_PUBLIC_AUTH_API_PATH;
-    console.log(url);
+    const url = "http://119.92.169.226:3333/account/login";
+
     if (!url) {
-      throw new Error("API URL is not defined");
+      showErrorMessage("URL Error", "No URL");
     }
 
     if (usercode.trim() === "") {
@@ -54,7 +54,6 @@ export default function Login() {
         }
       );
 
-      console.log(response.data);
       if (response.data.status === 0) {
         showErrorMessage("Login Error", response.data.message);
         return;

@@ -1,10 +1,12 @@
 // lib/api.ts
 import axios from "axios";
+import Constatns from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 
 // Create axios instance
 export const api = axios.create({
-  baseURL: process.env.EXPO_PUBLIC_BASE_API_PATH,
+  baseURL: Constatns.expoConfig?.extra?.API_BASE_URL,
+  // || "http://119.92.169.226:3333/",
   headers: {
     "Content-Type": "application/json",
   },

@@ -53,7 +53,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     await tokenService.removeToken();
     setToken(null);
     setUser(null);
-    router.replace("/login"); // Redirect to login
+    router.replace("/(auth)/login"); // Redirect to login
   };
 
   return (
