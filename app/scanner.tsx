@@ -37,7 +37,7 @@ export default function ScannerScreen() {
   const countdownIntRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isPausedRef = useRef(false);
 
-  const PAUSE_MS = 3000;
+  const PAUSE_MS = 5000;
 
   useEffect(() => {
     const id = setInterval(() => {

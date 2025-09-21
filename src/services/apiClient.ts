@@ -5,8 +5,7 @@ import * as SecureStore from "expo-secure-store";
 
 // Create axios instance
 export const api = axios.create({
-  baseURL: Constatns.expoConfig?.extra?.API_BASE_URL,
-  // || "http://119.92.169.226:3333/",
+  baseURL: Constatns.expoConfig?.extra?.API_BASE_URL_GFL,
   headers: {
     "Content-Type": "application/json",
   },

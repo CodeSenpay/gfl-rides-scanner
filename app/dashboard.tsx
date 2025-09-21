@@ -27,17 +27,45 @@ export default function Dashboard() {
           Ride Type: ({user?.station})
         </Text>
         {/* Start Scanning Button */}
-        <View className="flex flex-col gap-8">
-          <TouchableOpacity
-            className="bg-blue-600 px-10 py-5 rounded-full shadow-lg"
-            activeOpacity={0.9}
-            onPress={() => router.push("/scanner")}
-          >
-            <Text className="text-white text-xl font-semibold">
-              Start Scanning
-            </Text>
-          </TouchableOpacity>
-        </View>
+
+        {user?.station.toLowerCase() != "enter" &&
+        user?.station.toLowerCase() != "exit" ? (
+          <View className="flex flex-col gap-8">
+            <TouchableOpacity
+              className="bg-blue-600 px-10 py-5 rounded-full shadow-lg"
+              activeOpacity={0.9}
+              onPress={() => router.push("/scanner")}
+            >
+              <Text className="text-white text-xl font-semibold">
+                Start Scanning
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : user?.station.toLowerCase() === "exit" ? (
+          <View className="flex flex-col gap-8">
+            <TouchableOpacity
+              className="bg-blue-600 px-10 py-5 rounded-full shadow-lg"
+              activeOpacity={0.9}
+              onPress={() => router.push("/exit-scanner")}
+            >
+              <Text className="text-white text-xl font-semibold">
+                Exit Scanning
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : user?.station.toLowerCase() === "enter" ? (
+          <View className="flex flex-col gap-8">
+            <TouchableOpacity
+              className="bg-blue-600 px-10 py-5 rounded-full shadow-lg"
+              activeOpacity={0.9}
+              onPress={() => router.push("/entrance-scanner")}
+            >
+              <Text className="text-white text-xl font-semibold">
+                Entrance Scanning
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
         {/* Sign Out Button at Top Right */}
         <View className="top-10">

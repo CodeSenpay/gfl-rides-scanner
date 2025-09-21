@@ -47,6 +47,8 @@
         "projectId": "733e8b59-b61d-42d5-b55d-8844bf14b377"
       },
       "API_BASE_URL": "http://119.92.169.226:3333/",
+      "API_BASE_URL_GFL": "http://192.168.0.135:3333/",
+      "API_AUTH_URL_GFL": "http://192.168.0.135:3333/account/login",
       "API_AUTH_URL": "http://119.92.169.226:3333/account/login",
       "ENVIRONMENT": "production"
     }

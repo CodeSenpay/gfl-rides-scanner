@@ -4,10 +4,10 @@ import {
 } from "@/src/components/toastMessage";
 import { useAuth } from "@/src/context/AuthContext";
 import axios from "axios";
+import Constatns from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-
 import {
   Animated,
   Easing,
@@ -30,7 +30,9 @@ export default function Login() {
   const logoScale = useRef(new Animated.Value(0.9)).current;
 
   const handleLogin = async () => {
-    const url = "http://119.92.169.226:3333/account/login";
+    const url =
+      Constatns.expoConfig?.extra?.API_AUTH_URL_GFL ||
+      "http://119.92.169.226:3333/account/login";
 
     if (!url) {
       showErrorMessage("URL Error", "No URL");
@@ -53,6 +55,8 @@ export default function Login() {
           },
         }
       );
+
+      console.log("Login response:", response.data.responseData);
 
       if (response.data.status === 0) {
         showErrorMessage("Login Error", response.data.message);
