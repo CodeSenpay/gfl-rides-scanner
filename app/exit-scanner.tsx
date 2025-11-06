@@ -6,6 +6,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import api from "@/src/services/apiClient";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   Animated,
@@ -22,8 +23,10 @@ export default function ExitScannerScreen() {
   const [isPausedUI, setIsPausedUI] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [scannedData, setScannedData] = useState<string | null>(null);
+  const [facing, setFacing] = useState<"front" | "back">("back");
 
   const { user } = useAuth();
+  const router = useRouter();
 
   // Camera permissions
   const [permission, requestPermission] = useCameraPermissions();
@@ -116,11 +119,11 @@ export default function ExitScannerScreen() {
   const validateTransaction = async (qrData: string) => {
     const data = {
       cardUid: qrData,
-      type: user?.station,
+      operatorId: user?.accountCode,
     };
     console.log("Sending data to API:", data);
     try {
-      const response = await api.post("report/record-location", data);
+      const response = await api.post("transaction/set-location", data);
 
       console.log("API response:", response.data);
 
@@ -131,8 +134,34 @@ export default function ExitScannerScreen() {
       if (response.data.status === 1) {
         showSuccessMessage("Scan Success", `${response.data.message}`);
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("API error:", error);
+
+      if (
+        error.code === "ERR_NETWORK" ||
+        error.message?.includes("Network Error")
+      ) {
+        showErrorMessage(
+          "Connection Error",
+          "Cannot connect to API server. Please check the API Base URL in login settings."
+        );
+      } else if (error.response?.status === 404) {
+        showErrorMessage(
+          "API Error",
+          "Endpoint not found. Please verify the API Base URL."
+        );
+      } else if (error.response?.status >= 500) {
+        showErrorMessage(
+          "Server Error",
+          "The API server is experiencing issues."
+        );
+      } else {
+        showErrorMessage(
+          "Scan Error",
+          error.response?.data?.message ||
+            "Failed to process scan. Please try again."
+        );
+      }
     }
   };
 
@@ -141,6 +170,14 @@ export default function ExitScannerScreen() {
 
     setScannedData(data);
     handleScan(data);
+  };
+
+  const toggleCameraFacing = () => {
+    setFacing((current) => (current === "back" ? "front" : "back"));
+  };
+
+  const handleBackPress = () => {
+    router.back();
   };
 
   if (!permission) {
@@ -180,6 +217,13 @@ export default function ExitScannerScreen() {
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
     >
+      <TouchableOpacity
+        style={styles.backButton}
+        onPress={handleBackPress}
+        activeOpacity={0.7}
+      >
+        <Text style={styles.backButtonText}>← Back</Text>
+      </TouchableOpacity>
       <View className="flex-1 justify-center items-center p-8">
         <Image
           source={require("@/assets/images/gfl-logo.png")}
@@ -199,7 +243,7 @@ export default function ExitScannerScreen() {
           {!isPausedUI ? (
             <CameraView
               style={styles.camera}
-              facing="back" // Use string literal instead of CameraType enum
+              facing={facing}
               onBarcodeScanned={
                 isPausedRef.current ? undefined : handleBarCodeScanned
               }
@@ -209,6 +253,13 @@ export default function ExitScannerScreen() {
             >
               <View style={styles.overlay}>
                 <View style={styles.scanFrame} />
+                <TouchableOpacity
+                  style={styles.flipButton}
+                  onPress={toggleCameraFacing}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.flipButtonText}>🔄</Text>
+                </TouchableOpacity>
               </View>
             </CameraView>
           ) : (
@@ -265,5 +316,34 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
+  },
+  flipButton: {
+    position: "absolute",
+    bottom: 20,
+    right: 20,
+    backgroundColor: "rgba(255, 255, 255, 0.3)",
+    borderRadius: 30,
+    width: 50,
+    height: 50,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  flipButtonText: {
+    fontSize: 24,
+  },
+  backButton: {
+    position: "absolute",
+    top: 850,
+    left: 250,
+    backgroundColor: "rgba(255, 255, 255, 0.3)",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+    zIndex: 10,
+  },
+  backButtonText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "600",
   },
 });

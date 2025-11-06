@@ -57,7 +57,12 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <RootLayoutNav />
-      <Toast config={toastConfig} autoHide={true} />
+      <Toast 
+        config={toastConfig} 
+        autoHide={true}
+        topOffset={0}
+        bottomOffset={0}
+      />
     </AuthProvider>
   );
 }

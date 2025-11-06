@@ -20,49 +20,94 @@ export default function Dashboard() {
           style={{ width: 200, height: 180, marginBottom: 50 }}
           resizeMode="contain"
         />
-        <Text className="text-white text-lg mb-6 font-semibold">
-          Welcome, {user?.fullName} ({user?.type})
-        </Text>
-        <Text className="text-white text-lg mb-6 font-semibold">
-          Ride Type: ({user?.station})
-        </Text>
+        {/* Welcome Text */}
+        <View className="items-center mb-4">
+          <Text className="text-white/70 text-sm font-medium uppercase tracking-widest mb-2">
+            Welcome Back
+          </Text>
+          <Text className="text-white text-3xl font-bold mb-3">
+            {user?.fullName}
+          </Text>
+          <View className="flex-row gap-3">
+            <View className="bg-white/25 px-4 py-2 rounded-full">
+              <Text className="text-white text-sm font-bold">
+                {user?.type}
+              </Text>
+            </View>
+            <View className="bg-white/25 px-4 py-2 rounded-full">
+              <Text className="text-white text-sm font-bold">
+                {user?.station}
+              </Text>
+            </View>
+          </View>
+        </View>
         {/* Start Scanning Button */}
 
         {user?.station.toLowerCase() != "enter" &&
         user?.station.toLowerCase() != "exit" ? (
           <View className="flex flex-col gap-8">
             <TouchableOpacity
-              className="bg-blue-600 px-10 py-5 rounded-full shadow-lg"
-              activeOpacity={0.9}
+              className="bg-white px-12 py-5 rounded-2xl shadow-2xl active:scale-95"
+              activeOpacity={0.85}
               onPress={() => router.push("/scanner")}
+              style={{
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 10 },
+                shadowOpacity: 0.3,
+                shadowRadius: 15,
+                elevation: 10,
+              }}
             >
-              <Text className="text-white text-xl font-semibold">
-                Start Scanning
-              </Text>
+              <View className="flex-row items-center justify-center gap-3">
+                <Ionicons name="scan" size={26} color="#2563eb" />
+                <Text className="text-blue-600 text-xl font-bold tracking-wide">
+                  Start Scanning
+                </Text>
+              </View>
             </TouchableOpacity>
           </View>
         ) : user?.station.toLowerCase() === "exit" ? (
           <View className="flex flex-col gap-8">
             <TouchableOpacity
-              className="bg-blue-600 px-10 py-5 rounded-full shadow-lg"
-              activeOpacity={0.9}
+              className="bg-white px-12 py-5 rounded-2xl shadow-2xl active:scale-95"
+              activeOpacity={0.85}
               onPress={() => router.push("/exit-scanner")}
+              style={{
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 10 },
+                shadowOpacity: 0.3,
+                shadowRadius: 15,
+                elevation: 10,
+              }}
             >
-              <Text className="text-white text-xl font-semibold">
-                Exit Scanning
-              </Text>
+              <View className="flex-row items-center justify-center gap-3">
+                <Ionicons name="exit" size={26} color="#2563eb" />
+                <Text className="text-blue-600 text-xl font-bold tracking-wide">
+                  Exit Scanning
+                </Text>
+              </View>
             </TouchableOpacity>
           </View>
         ) : user?.station.toLowerCase() === "enter" ? (
           <View className="flex flex-col gap-8">
             <TouchableOpacity
-              className="bg-blue-600 px-10 py-5 rounded-full shadow-lg"
-              activeOpacity={0.9}
+              className="bg-white px-12 py-5 rounded-2xl shadow-2xl active:scale-95"
+              activeOpacity={0.85}
               onPress={() => router.push("/entrance-scanner")}
+              style={{
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 10 },
+                shadowOpacity: 0.3,
+                shadowRadius: 15,
+                elevation: 10,
+              }}
             >
-              <Text className="text-white text-xl font-semibold">
-                Entrance Scanning
-              </Text>
+              <View className="flex-row items-center justify-center gap-3">
+                <Ionicons name="scan" size={26} color="#2563eb" />
+                <Text className="text-blue-600 text-xl font-bold tracking-wide">
+                  Entrance Scanning
+                </Text>
+              </View>
             </TouchableOpacity>
           </View>
         ) : null}
@@ -70,17 +115,22 @@ export default function Dashboard() {
         {/* Sign Out Button at Top Right */}
         <View className="top-10">
           <TouchableOpacity
-            className="bg-red-600 p-3 rounded-full shadow-lg flex-row items-center"
-            activeOpacity={0.9}
+            className="bg-red-600 px-12 py-5 rounded-2xl shadow-lg flex-row items-center active:scale-95"
+            activeOpacity={0.85}
             onPress={() => {
-              console.log("User signed outs");
               logout();
               router.replace("/(auth)/login");
-              console.log("User signed out");
+            }}
+            style={{
+              shadowColor: "#dc2626",
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: 0.4,
+              shadowRadius: 8,
+              elevation: 5,
             }}
           >
-            <Ionicons name="log-out-outline" size={24} color="white" />
-            <Text className="text-white font-semibold ml-2">Sign Out</Text>
+            <Ionicons name="log-out-outline" size={22} color="white" />
+            <Text className="text-white font-bold ml-2 text-base">Sign Out</Text>
           </TouchableOpacity>
         </View>
       </View>

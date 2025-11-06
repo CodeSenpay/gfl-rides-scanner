@@ -6,6 +6,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import api from "@/src/services/apiClient";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   Animated,
@@ -16,14 +17,23 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import AudioNotificationService from "../src/utils/audioNotificationService";
+import NotificationService from "../src/utils/notificationService";
+const SOUNDS = {
+  NOTIFICATION: require("../assets/sounds/info.mp3"),
+  ALERT: require("../assets/sounds/error.mp3"),
+  MESSAGE: require("../assets/sounds/success.wav"),
+};
 
 export default function ScannerScreen() {
   const [dots, setDots] = useState("");
   const [isPausedUI, setIsPausedUI] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [scannedData, setScannedData] = useState<string | null>(null);
+  const [facing, setFacing] = useState<"front" | "back">("back");
 
   const { user } = useAuth();
+  const router = useRouter();
 
   // Camera permissions
   const [permission, requestPermission] = useCameraPermissions();
@@ -38,6 +48,19 @@ export default function ScannerScreen() {
   const isPausedRef = useRef(false);
 
   const PAUSE_MS = 5000;
+
+  useEffect(() => {
+    // Initialize notifications
+    NotificationService.initialize();
+
+    // Preload sounds on app start
+    AudioNotificationService.preloadSounds(SOUNDS);
+
+    // Cleanup on unmount
+    return () => {
+      AudioNotificationService.unloadAllSounds();
+    };
+  }, []);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -80,6 +103,15 @@ export default function ScannerScreen() {
       if (countdownIntRef.current) clearInterval(countdownIntRef.current);
     };
   }, []);
+
+  // const playSound = async () => {
+  //   try {
+  //     await AudioNotificationService.playSoundFromFile(SOUNDS.NOTIFICATION);
+  //     console.log("Sound played successfully!");
+  //   } catch (error) {
+  //     console.error("Error playing sound:", error);
+  //   }
+  // };
 
   const startPause = () => {
     isPausedRef.current = true;
@@ -133,16 +165,62 @@ export default function ScannerScreen() {
           `balance: ${response.data.responseData.balance}`
         );
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("API error:", error);
+
+      if (
+        error.code === "ERR_NETWORK" ||
+        error.message?.includes("Network Error")
+      ) {
+        showErrorMessage(
+          "Connection Error",
+          "Cannot connect to API server. Please check the API Base URL in login settings."
+        );
+      } else if (error.response?.status === 404) {
+        showErrorMessage(
+          "API Error",
+          "Endpoint not found. Please verify the API Base URL."
+        );
+      } else if (error.response?.status >= 500) {
+        showErrorMessage(
+          "Server Error",
+          "The API server is experiencing issues."
+        );
+      } else {
+        showErrorMessage(
+          "Scan Error",
+          error.response?.data?.message ||
+            "Failed to process scan. Please try again."
+        );
+      }
     }
   };
+
+  // const handleNotification = async (soundType = "NOTIFICATION") => {
+  //   await NotificationService.scheduleLocalNotification(
+  //     "Test Notification",
+  //     "This is a test notification!",
+  //     { sound: soundType }
+  //   );
+  // };
+
+  // const playSound = (soundType: any) => {
+  //   AudioNotificationService.playSound(soundType);
+  // };
 
   const handleBarCodeScanned = ({ data }: { data: string }) => {
     if (isPausedRef.current) return;
 
     setScannedData(data);
     handleScan(data);
+  };
+
+  const toggleCameraFacing = () => {
+    setFacing((current) => (current === "back" ? "front" : "back"));
+  };
+
+  const handleBackPress = () => {
+    router.back();
   };
 
   if (!permission) {
@@ -182,6 +260,13 @@ export default function ScannerScreen() {
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
     >
+      <TouchableOpacity
+        style={styles.backButton}
+        onPress={handleBackPress}
+        activeOpacity={0.7}
+      >
+        <Text style={styles.backButtonText}>← Back</Text>
+      </TouchableOpacity>
       <View className="flex-1 justify-center items-center p-8">
         <Image
           source={require("@/assets/images/gfl-logo.png")}
@@ -201,7 +286,7 @@ export default function ScannerScreen() {
           {!isPausedUI ? (
             <CameraView
               style={styles.camera}
-              facing="back" // Use string literal instead of CameraType enum
+              facing={facing}
               onBarcodeScanned={
                 isPausedRef.current ? undefined : handleBarCodeScanned
               }
@@ -211,6 +296,13 @@ export default function ScannerScreen() {
             >
               <View style={styles.overlay}>
                 <View style={styles.scanFrame} />
+                <TouchableOpacity
+                  style={styles.flipButton}
+                  onPress={toggleCameraFacing}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.flipButtonText}>🔄</Text>
+                </TouchableOpacity>
               </View>
             </CameraView>
           ) : (
@@ -253,6 +345,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+
   scanFrame: {
     width: 200,
     height: 200,
@@ -267,5 +360,34 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
+  },
+  flipButton: {
+    position: "absolute",
+    bottom: 20,
+    right: 20,
+    backgroundColor: "rgba(255, 255, 255, 0.3)",
+    borderRadius: 30,
+    width: 50,
+    height: 50,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  flipButtonText: {
+    fontSize: 24,
+  },
+  backButton: {
+    position: "absolute",
+    top: 850,
+    left: 250,
+    backgroundColor: "rgba(255, 255, 255, 0.3)",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+    zIndex: 10,
+  },
+  backButtonText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "600",
   },
 });
