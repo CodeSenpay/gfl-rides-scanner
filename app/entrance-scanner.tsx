@@ -44,7 +44,7 @@ export default function EntranceScannerScreen() {
   const countdownIntRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isPausedRef = useRef(false);
 
-  const PAUSE_MS = 3000;
+  const PAUSE_MS = 1500;
 
   const fetchBaseUrl = async () => {
     try {
