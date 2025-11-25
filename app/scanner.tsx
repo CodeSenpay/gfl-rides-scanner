@@ -3,7 +3,8 @@ import {
   showSuccessMessage,
 } from "@/src/components/toastMessage";
 import { useAuth } from "@/src/context/AuthContext";
-import api from "@/src/services/apiClient";
+import { apiUrlService } from "@/src/services/apiClient";
+import axios from "axios";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -17,21 +18,25 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import AudioNotificationService from "../src/utils/audioNotificationService";
-import NotificationService from "../src/utils/notificationService";
-const SOUNDS = {
-  NOTIFICATION: require("../assets/sounds/info.mp3"),
-  ALERT: require("../assets/sounds/error.mp3"),
-  MESSAGE: require("../assets/sounds/success.wav"),
-};
+
+// const SOUNDS = {
+//   NOTIFICATION: require("../assets/sounds/info.mp3"),
+//   ALERT: require("../assets/sounds/error.mp3"),
+//   MESSAGE: require("../assets/sounds/success.wav"),
+// };
 
 export default function ScannerScreen() {
+
   const [dots, setDots] = useState("");
   const [isPausedUI, setIsPausedUI] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [scannedData, setScannedData] = useState<string | null>(null);
   const [facing, setFacing] = useState<"front" | "back">("back");
-
+  const [savedStation,setSavedStation] = useState<string>();
+  const [stationName,setStationName] = useState<string>();
+  const [foodName, setFoodName] = useState<string>();
+  const [foodId, setFoodId] = useState<string>();
+  const [baseUrl,setBaseUrl] = useState<string>();
   const { user } = useAuth();
   const router = useRouter();
 
@@ -47,20 +52,34 @@ export default function ScannerScreen() {
   const countdownIntRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isPausedRef = useRef(false);
 
-  const PAUSE_MS = 5000;
+  const PAUSE_MS = 1500;
 
-  useEffect(() => {
-    // Initialize notifications
-    NotificationService.initialize();
+  const fetchBaseUrl = async () => {
 
-    // Preload sounds on app start
-    AudioNotificationService.preloadSounds(SOUNDS);
-
-    // Cleanup on unmount
-    return () => {
-      AudioNotificationService.unloadAllSounds();
+      try {
+        const baseUrl = await apiUrlService.getBaseUrl();
+        setBaseUrl(baseUrl);
+        console.log("Base URL:", baseUrl);
+      } catch (error) {
+        console.error("Error loading base URL:", error);
+      }
     };
-  }, []);
+
+  const fetchStation = async () => {
+    try {
+      const savedStation = await apiUrlService.getStation();
+      console.log(`saved station ${savedStation}`);
+      const savedStationName = await apiUrlService.getStationName();
+      const savedFoodName = await apiUrlService.getFoodName();
+      const savedFood = await apiUrlService.getFood();
+      setStationName(savedStationName);
+      setSavedStation(savedStation);
+      setFoodName(savedFoodName);
+      setFoodId(savedFood);
+    } catch (error) {
+      console.error("Error loading station:", error);
+    }
+  };
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -70,6 +89,8 @@ export default function ScannerScreen() {
   }, []);
 
   useEffect(() => {
+    fetchBaseUrl();
+    fetchStation();
     Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
@@ -86,6 +107,7 @@ export default function ScannerScreen() {
         }),
       ])
     ).start();
+    
   }, [pulse]);
 
   useEffect(() => {
@@ -103,15 +125,6 @@ export default function ScannerScreen() {
       if (countdownIntRef.current) clearInterval(countdownIntRef.current);
     };
   }, []);
-
-  // const playSound = async () => {
-  //   try {
-  //     await AudioNotificationService.playSoundFromFile(SOUNDS.NOTIFICATION);
-  //     console.log("Sound played successfully!");
-  //   } catch (error) {
-  //     console.error("Error playing sound:", error);
-  //   }
-  // };
 
   const startPause = () => {
     isPausedRef.current = true;
@@ -149,10 +162,16 @@ export default function ScannerScreen() {
     const data = {
       cardUid: qrData,
       operatorId: user?.accountCode || "unknown",
+      station: stationName?.toUpperCase() === "FOOD" ? foodId : savedStation,
     };
 
     try {
-      const response = await api.post("transaction/enter", data);
+      const response = await axios.post(`${baseUrl}/transaction/enter`, data, {
+        headers: {
+          "Content-Type": "application/json",
+        },
+        timeout: 10000,
+      });
       console.log("API response:", response.data);
 
       if (response.data.status === 0) {
@@ -195,18 +214,6 @@ export default function ScannerScreen() {
       }
     }
   };
-
-  // const handleNotification = async (soundType = "NOTIFICATION") => {
-  //   await NotificationService.scheduleLocalNotification(
-  //     "Test Notification",
-  //     "This is a test notification!",
-  //     { sound: soundType }
-  //   );
-  // };
-
-  // const playSound = (soundType: any) => {
-  //   AudioNotificationService.playSound(soundType);
-  // };
 
   const handleBarCodeScanned = ({ data }: { data: string }) => {
     if (isPausedRef.current) return;
@@ -274,8 +281,36 @@ export default function ScannerScreen() {
           resizeMode="contain"
         />
 
+         <Text className="text-white text-lg font-medium mb-3">
+            Operator Incharge
+          </Text>
+          <Text className="text-white text-3xl font-bold mb-3">
+            {user?.fullName}
+          </Text>
+          <View className="flex-row gap-3 mb-5">
+            <View className="bg-white/25 px-4 py-2 rounded-full">
+              <Text className="text-white text-sm font-bold">
+                {user?.type}
+              </Text>
+            </View>
+            <View className="bg-white/25 px-4 py-2 rounded-full">
+              <Text className="text-white text-sm font-bold">
+                {stationName}
+              </Text>
+            </View>
+            {stationName?.toUpperCase() === "FOOD" ? 
+            <View className="bg-white/25 px-4 py-2 rounded-full">
+              <Text className="text-white text-sm font-bold">
+                {foodName}
+              </Text>
+            </View>:
+            <></>
+
+            }
+            </View>
+
         <Animated.View style={{ opacity: fade, transform: [{ scale: pulse }] }}>
-          <Text className="text-white text-2xl font-semibold tracking-wider text-center mb-4">
+          <Text className="text-white text-2xl font-semibold tracking-wider text-center">
             {isPausedUI
               ? `Processing… ${countdown || ""}`
               : `Scan QR Code${dots}`}
@@ -377,9 +412,9 @@ const styles = StyleSheet.create({
   },
   backButton: {
     position: "absolute",
-    top: 850,
+    top: 860,
     left: 250,
-    backgroundColor: "rgba(255, 255, 255, 0.3)",
+    backgroundColor: "rgba(205, 4, 4, 0.5)",
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 20,

@@ -4,7 +4,7 @@ import axios from "axios";
 import * as SecureStore from "expo-secure-store";
 
 // Default base URL - empty by default, must be configured by user
-const DEFAULT_BASE_URL = "";
+const DEFAULT_BASE_URL = "localhost";
 
 // Create axios instance
 export const api = axios.create({
@@ -16,6 +16,70 @@ export const api = axios.create({
 
 // API URL management
 export const apiUrlService = {
+
+  //Get food 
+  getFoodName: async (): Promise<string> => {
+     try {
+      const savedFoodName = await AsyncStorage.getItem("foodName");
+      return savedFoodName || "";
+    } catch (error) {
+      console.error("Error retrieving type:", error);
+      return "";
+    }
+  },
+
+
+  //Set food
+  setFoodName: async (foodName:string) => {
+    try{
+      await AsyncStorage.setItem("foodName", foodName)
+    }catch(error){
+      console.error("Error retrieving type:", error);
+    }
+  },
+
+  //Get food 
+  getFood: async (): Promise<string> => {
+     try {
+      const savedFood = await AsyncStorage.getItem("food");
+      return savedFood || "";
+    } catch (error) {
+      console.error("Error retrieving type:", error);
+      return "";
+    }
+  },
+
+
+  //Set food
+  setFood: async (food:string) => {
+    try{
+      await AsyncStorage.setItem("food", food)
+    }catch(error){
+      console.error("Error retrieving type:", error);
+    }
+  },
+
+
+  // Get the type 
+  getType: async (): Promise<string> => {
+    try {
+      const savedType = await AsyncStorage.getItem("type");
+      return savedType || "";
+    } catch (error) {
+      console.error("Error retrieving type:", error);
+      return "";
+    }
+  },
+
+  // Set the Type
+  setType: async (type: string) => {
+    try{
+      await AsyncStorage.setItem("type", type)
+    }catch(error){
+      console.error("Error retrieving type:", error);
+    }
+    },
+
   // Get the current API base URL
   getBaseUrl: async (): Promise<string> => {
     try {
@@ -49,14 +113,54 @@ export const apiUrlService = {
   },
 
   // Set station
-  setStation: async (station: string) => {
+  setStation: async (station: string | undefined) => {
     try {
-      await AsyncStorage.setItem("station", station);
+      await AsyncStorage.setItem("station", station || "");
     } catch (error) {
       console.error("Error setting station:", error);
     }
   },
+  //Get the Station Name
+   getStationName: async (): Promise<string> => {
+   try {
+     const savedStationName = await AsyncStorage.getItem("stationName");
+     return savedStationName || "";
+   } catch (error) {
+     console.error("Error retrieving station name:", error);
+     return "";
+   }
+  },
+  
+  //Set the Station Name
+  setStationName: async (stationName: string | undefined) => {
+   try {
+     await AsyncStorage.setItem("stationName", stationName || "");
+   } catch (error) {
+     console.error("Error setting station name:", error);
+   }
+  },
+
+ // Set the Station Price
+ setStationPrice: async (stationPrice: string | undefined) => {
+   try {
+     await AsyncStorage.setItem("stationPrice", stationPrice || "");
+   } catch (error) {
+     console.error("Error setting station price:", error);
+   }
+ },
+
+ //Get the Station Price
+ getStationPrice: async (): Promise<string> => {
+   try {
+     const savedStationPrice = await AsyncStorage.getItem("stationPrice");
+     return savedStationPrice || "";
+   } catch (error) {
+     console.error("Error retrieving station price:", error);
+     return "";
+   }
+ },
 };
+
 
 // Token management
 export const tokenService = {
@@ -96,12 +200,12 @@ api.interceptors.request.use(
     const baseUrl = await apiUrlService.getBaseUrl();
     config.baseURL = baseUrl;
 
-    // Add token to request
-    const token = await tokenService.getToken();
-    console.log("Attaching token to request:", token);
-    if (token) {
-      config.headers.Authorization = token;
-    }
+    // // Add token to request
+    // const token = await tokenService.getToken();
+    // console.log("Attaching token to request:", token);
+    // if (token) {
+    //   config.headers.Authorization = token;
+    // }
     return config;
   },
 

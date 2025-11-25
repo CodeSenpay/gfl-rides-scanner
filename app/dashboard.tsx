@@ -1,11 +1,104 @@
 import { useAuth } from "@/src/context/AuthContext";
+import { apiUrlService } from "@/src/services/apiClient";
 import { Ionicons } from "@expo/vector-icons";
+import axios from "axios";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { Image, Text, TouchableOpacity, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from "react-native";
+
+interface StationProps {
+  rNo: number;
+  rCost: number;
+  rName: string;
+  type: string;
+  createdBy: string;
+  createdDate: string;
+}
 export default function Dashboard() {
   const router = useRouter();
   const { user, logout } = useAuth();
+
+  const [stationName, setStationName] = useState<string>();
+  const [stationPrice, setStationPrice] = useState<string>();
+  const [foods, setFoods] = useState<StationProps[]>([]);
+  const [selectedRide, setSelectedRide] = useState<StationProps | null>(null);
+  const [selectedRideName, setSelectedRideName] = useState<string>();
+  const [showRidePicker, setShowRidePicker] = useState(false);
+  const [baseUrl, setBaseUrl] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+
+  const loadStationName = async () => {
+    try {
+      const savedStationName = await apiUrlService.getStationName();
+      console.log(savedStationName);
+      setStationName(savedStationName);
+      const savedStationPrice = await apiUrlService.getStationPrice();
+      console.log(savedStationPrice);
+      setStationPrice(savedStationPrice);
+      const savedBaseUrl = await apiUrlService.getBaseUrl();
+      setBaseUrl(savedBaseUrl);
+      const savedFoodName = await apiUrlService.getFoodName();
+      setSelectedRideName(savedFoodName);
+      
+      // If station is FOOD, fetch rides
+      if (savedStationName?.toUpperCase() === 'FOOD') {
+        fetchRides(savedBaseUrl);
+      }
+    } catch (error) {
+      console.error("Error loading station data:", error);
+    }
+  };
+
+  const fetchRides = async (url: string) => {
+    try {
+      const response = await axios.post(`${url}/report/get-rides`, {}, {
+        headers: {
+          "Content-Type": "application/json",
+        },
+        timeout: 10000,
+      });
+
+      if (response.data.status === 1 && Array.isArray(response.data.responseData)) {
+          const filteredStations = response.data.responseData.filter((station: StationProps) => station.type === "2");
+        setFoods(filteredStations);
+      } else {
+        console.error("Invalid rides response format");
+        setFoods([]);
+      }
+    } catch (error) {
+      console.error("Error fetching rides:", error);
+      setFoods([]);
+    }
+  };
+
+  const handleRideSelect = async (food: StationProps) => {
+    try {
+      setIsLoading(true);
+      await apiUrlService.setFood(food.rNo.toString());
+      await apiUrlService.setFoodName(food.rName);
+      
+      console.log("Selected Food:", food);
+      setSelectedRideName(food.rName);
+      setSelectedRide(food);
+      setShowRidePicker(false);
+      
+      // Show success message
+      Alert.alert("Success", `Successfully selected ${food.rName}`);
+    } catch (error) {
+      console.error("Error selecting ride:", error);
+      Alert.alert("Error", "Failed to save selection. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+    useEffect(() => {
+      
+    loadStationName();
+  
+  }, []);
+
   return (
     <LinearGradient
       colors={["#ff9a9e", "#8e44ad", "#fbc531"]}
@@ -31,25 +124,84 @@ export default function Dashboard() {
           <View className="flex-row gap-3">
             <View className="bg-white/25 px-4 py-2 rounded-full">
               <Text className="text-white text-sm font-bold">
-                {user?.type}
+                {user?.type.toUpperCase()}
               </Text>
             </View>
             <View className="bg-white/25 px-4 py-2 rounded-full">
               <Text className="text-white text-sm font-bold">
-                {user?.station}
+                {stationName}
+              </Text>
+            </View>
+            <View className="bg-white/25 px-4 py-2 rounded-full">
+              <Text className="text-white text-sm font-bold">
+                Price:{stationPrice}
               </Text>
             </View>
           </View>
         </View>
         {/* Start Scanning Button */}
-
-        {user?.station.toLowerCase() != "enter" &&
-        user?.station.toLowerCase() != "exit" ? (
-          <View className="flex flex-col gap-8">
+        {stationName?.toLowerCase() != "entrance" &&
+        stationName?.toLowerCase() != "exit" ? (
+          <View className="flex flex-col gap-8 w-full items-center">
+            {stationName?.toUpperCase() === 'FOOD' && (
+              <View className="w-full mb-4">
+                <TouchableOpacity
+                  onPress={() => setShowRidePicker(true)}
+                  className="bg-white/90 p-4 rounded-lg border border-gray-200 w-full"
+                >
+                  <Text className="text-gray-700">
+                    {selectedRideName ? selectedRideName: 'Select a ride...'}
+                  </Text>
+                </TouchableOpacity>
+                
+                <Modal
+                  visible={showRidePicker}
+                  transparent={true}
+                  animationType="slide"
+                  onRequestClose={() => setShowRidePicker(false)}
+                >
+                  <Pressable 
+                    className="flex-1 justify-center items-center bg-black/50"
+                    onPress={() => setShowRidePicker(false)}
+                  >
+                    <View className="w-4/5 bg-white rounded-lg max-h-96">
+                      <ScrollView>
+                        {foods.map((food) => (
+                          <TouchableOpacity
+                            key={food.rNo}
+                            className="p-4 border-b border-gray-100"
+                            onPress={() => handleRideSelect(food)}
+                            disabled={isLoading}
+                          >
+                            <View className="flex-row justify-between items-center">
+                              <View>
+                                <Text className="text-gray-800">{food.rName}</Text>
+                                <Text className="text-gray-500 text-sm">Price: {food.rCost}</Text>
+                              </View>
+                              {isLoading && selectedRide?.rNo === food.rNo && (
+                                <ActivityIndicator size="small" color="#8e44ad" />
+                              )}
+                            </View>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    </View>
+                  </Pressable>
+                </Modal>
+              </View>
+            )}
+            
+            {/* Scanner Button */}
             <TouchableOpacity
-              className="bg-white px-12 py-5 rounded-2xl shadow-2xl active:scale-95"
+              className="bg-white px-12 py-5 rounded-2xl shadow-2xl active:scale-95 w-full items-center"
               activeOpacity={0.85}
-              onPress={() => router.push("/scanner")}
+              onPress={() => {
+                if (stationName?.toUpperCase() === 'FOOD' && !selectedRideName) {
+                  alert('Please select a food first');
+                  return;
+                }
+                router.push("/scanner");
+              }}
               style={{
                 shadowColor: "#000",
                 shadowOffset: { width: 0, height: 10 },
@@ -61,12 +213,12 @@ export default function Dashboard() {
               <View className="flex-row items-center justify-center gap-3">
                 <Ionicons name="scan" size={26} color="#2563eb" />
                 <Text className="text-blue-600 text-xl font-bold tracking-wide">
-                  Start Scanning
+                  Start Scanning!
                 </Text>
               </View>
             </TouchableOpacity>
           </View>
-        ) : user?.station.toLowerCase() === "exit" ? (
+        ) : stationName?.toLowerCase() === "exit" ? (
           <View className="flex flex-col gap-8">
             <TouchableOpacity
               className="bg-white px-12 py-5 rounded-2xl shadow-2xl active:scale-95"
@@ -88,7 +240,7 @@ export default function Dashboard() {
               </View>
             </TouchableOpacity>
           </View>
-        ) : user?.station.toLowerCase() === "enter" ? (
+        ) : stationName?.toLowerCase() === "entrance" ? (
           <View className="flex flex-col gap-8">
             <TouchableOpacity
               className="bg-white px-12 py-5 rounded-2xl shadow-2xl active:scale-95"
@@ -119,7 +271,7 @@ export default function Dashboard() {
             activeOpacity={0.85}
             onPress={() => {
               logout();
-              router.replace("/(auth)/login");
+              // router.replace("/(auth)/login");
             }}
             style={{
               shadowColor: "#dc2626",

@@ -9,6 +9,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Animated,
   Easing,
   KeyboardAvoidingView,
@@ -21,13 +22,30 @@ import {
   View,
 } from "react-native";
 
+
+type StationProps = {
+  rNo:number;
+  rCost:number;
+  rName:string;
+  createdBy:string;
+  createdDate:string;
+  type:string;
+}
+
 export default function Login() {
   const [usercode, setUsercode] = useState("");
   const [apiBaseUrl, setApiBaseUrl] = useState("");
-  const [station, setStation] = useState("");
+  const [station, setStation] = useState<string | undefined>();
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [tempApiUrl, setTempApiUrl] = useState("");
-  const [tempStation, setTempStation] = useState("");
+  const [tempStation, setTempStation] = useState<string | undefined>();
+  const [showStationPicker, setShowStationPicker] = useState(false);
+  const [stations, setStations] = useState<StationProps[]>([]);
+  const [loadingStations, setLoadingStations] = useState(false);
+  const [stationName, setStationName] = useState<string>();
+  const [stationType,setStationType] = useState<string>();
+  const [stationPrice, setStationPrice] = useState<string>();
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
   const { login } = useAuth();
 
   const router = useRouter();
@@ -39,8 +57,12 @@ export default function Login() {
     try {
       const savedUrl = await apiUrlService.getBaseUrl();
       const savedStation = await apiUrlService.getStation();
+      const saveStationName = await apiUrlService.getStationName();
+      const saveStationPrice = await apiUrlService.getStationPrice();
       setApiBaseUrl(savedUrl);
       setStation(savedStation);
+      setStationName(saveStationName);
+      setStationPrice(saveStationPrice);
     } catch (error) {
       console.error("Error loading API URL:", error);
     }
@@ -52,12 +74,12 @@ export default function Login() {
         showErrorMessage("Validation Error", "API URL cannot be empty.");
         return;
       }
-      // if (tempStation.trim() === "") {
-      //   showErrorMessage("Validation Error", "Station cannot be empty.");
-      //   return;
-      // }
+      await apiUrlService.setType(stationType || "");
       await apiUrlService.setBaseUrl(tempApiUrl);
       await apiUrlService.setStation(tempStation);
+      await apiUrlService.setStationName(stationName);
+      await apiUrlService.setStationPrice(stationPrice);
+      console.log(`Station Price: ${stationPrice}`)
       setApiBaseUrl(tempApiUrl);
       setStation(tempStation);
       setShowSettingsModal(false);
@@ -71,13 +93,54 @@ export default function Login() {
     }
   };
 
+  const fetchStations = async (baseUrl: string) => {
+    console.log("Fetching stations...");
+    console.log(`URL: ${baseUrl}`);
+
+    if (!baseUrl || baseUrl.trim() === "") {
+      return;
+    }
+    setLoadingStations(true);
+    try {
+      const response = await axios.post(`${baseUrl}/report/get-rides`,{},{
+        headers: {
+          "Content-Type": "application/json",
+        },
+        timeout: 10000,
+      });
+
+      console.log(response.data.responseData);
+
+      if (response.data.status === 1 && Array.isArray(response.data.responseData)) {
+        const filteredStations = response.data.responseData.filter((station: StationProps) => station.type === "1");
+        console.log(filteredStations);
+        setStations(filteredStations);
+      } else {
+        console.error("Invalid stations response format");
+        setStations([]);
+      }
+    } catch (error) {
+      console.error("Error fetching stations:", error);
+      showErrorMessage("Error", "Failed to fetch stations from API");
+      setStations([]);
+    } finally {
+      setLoadingStations(false);
+    }
+  };
+
   const openSettingsModal = () => {
     setTempApiUrl(apiBaseUrl);
     setTempStation(station);
     setShowSettingsModal(true);
+    // Fetch stations when modal opens if API URL is set
+    if (apiBaseUrl && apiBaseUrl.trim() !== "") {
+      fetchStations(apiBaseUrl);
+    }
   };
 
   const handleLogin = async () => {
+    if (isLoggingIn) return; // Prevent multiple clicks
+    
     if (!apiBaseUrl || apiBaseUrl.trim() === "") {
       showErrorMessage(
         "Configuration Required",
@@ -98,15 +161,14 @@ export default function Login() {
     console.log("User Code:", usercode);
     console.log("Station:", station);
     console.log("====================");
+    
+    setIsLoggingIn(true);
 
     // Build payload with accountCode and station (if available)
-    const payload: { accountCode: string; station?: string } = {
+    const payload: { accountCode: string;} = {
       accountCode: usercode,
     };
-    
-    if (station && station.trim() !== "") {
-      payload.station = station;
-    }
+  
 
     try {
       const response = await axios.post(
@@ -117,52 +179,51 @@ export default function Login() {
             "Content-Type": "application/json",
           },
           timeout: 10000, // 10 second timeout
+          
         }
       );
 
       console.log("Login response:", response.data.responseData);
-      console.log("Response headers:", response.headers);
 
       if (response.data.status === 0) {
         showErrorMessage("Login Error", response.data.message);
         return;
       }
       if (response.data.message === "success" && response.data.status === 1) {
-        // Try to get token from authorization header first
-        let token = response.headers["authorization"];
+        // // Try to get token from authorization header first
+        // let token = response.headers["authorization"];
 
-        // If not in authorization header, try to extract from cookie
-        if (!token) {
-          const setCookie = response.headers["set-cookie"];
-          console.log("Set-Cookie header:", setCookie);
+        // // If not in authorization header, try to extract from cookie
+        // if (!token) {
+        //   const setCookie = response.headers["set-cookie"];
+        //   console.log("Set-Cookie header:", setCookie);
 
-          if (setCookie) {
-            // setCookie might be a string or array
-            const cookieString = Array.isArray(setCookie)
-              ? setCookie[0]
-              : setCookie;
+        //   if (setCookie) {
+        //     // setCookie might be a string or array
+        //     const cookieString = Array.isArray(setCookie)
+        //       ? setCookie[0]
+        //       : setCookie;
 
-            // Extract token from cookie (assuming format like "token=VALUE; Path=/; HttpOnly")
-            const tokenMatch = cookieString.match(/token=([^;]+)/);
-            if (tokenMatch) {
-              token = tokenMatch[1];
-            }
-          }
-        }
+        //     // Extract token from cookie (assuming format like "token=VALUE; Path=/; HttpOnly")
+        //     const tokenMatch = cookieString.match(/token=([^;]+)/);
+        //     if (tokenMatch) {
+        //       token = tokenMatch[1];
+        //     }
+        //   }
+        // }
 
-        if (!token || typeof token !== "string") {
-          showErrorMessage("Login Error", "No authentication token received");
-          return;
-        }
+        // if (!token || typeof token !== "string") {
+        //   showErrorMessage("Login Error", "No authentication token received");
+        //   return;
+        // }
 
         const user = {
           type: response.data.responseData.type,
           accountCode: response.data.responseData.accountCode,
           fullName: response.data.responseData.fullName,
-          station: response.data.responseData.station,
         };
         showSuccessMessage("Login Success", response.data.message);
-        await login(token, user);
+        await login(user);
         router.replace("/");
       }
     } catch (e: any) {
@@ -197,6 +258,8 @@ export default function Login() {
       else {
         showErrorMessage("Login Error", "An unexpected error occurred");
       }
+    } finally {
+      setIsLoggingIn(false);
     }
   };
 
@@ -276,13 +339,19 @@ export default function Login() {
 
             {/* Login Button */}
             <TouchableOpacity
-              className="bg-blue-600 p-4 rounded-lg mt-6"
+              className="bg-blue-600 p-4 rounded-lg mt-6 flex-row justify-center items-center"
               onPress={handleLogin}
               activeOpacity={0.9}
+              disabled={isLoggingIn}
             >
-              <Text className="text-white text-center font-semibold">
-                Login
-              </Text>
+              {isLoggingIn ? (
+                <>
+                  <ActivityIndicator color="#fff" className="mr-2" />
+                  <Text className="text-white font-semibold">Logging in...</Text>
+                </>
+              ) : (
+                <Text className="text-white font-semibold">Login</Text>
+              )}
             </TouchableOpacity>
 
             {/* Settings Button (Tricky/Hidden) */}
@@ -322,15 +391,22 @@ export default function Login() {
             />
 
             <Text className="text-gray-600 mb-2">Station</Text>
-            <TextInput
-              className="bg-gray-100 border border-gray-300 rounded-lg p-4 mb-4"
-              placeholder="e.g., Station A"
-              placeholderTextColor="#999"
-              value={tempStation}
-              onChangeText={setTempStation}
-              autoCapitalize="words"
-              autoCorrect={false}
-            />
+            {loadingStations ? (
+              <View className="bg-gray-100 border border-gray-300 rounded-lg p-4 mb-4 items-center justify-center">
+                <ActivityIndicator size="small" color="#3b82f6" />
+                <Text className="text-gray-500 mt-2">Loading stations...</Text>
+              </View>
+            ) : (
+              <TouchableOpacity
+                className="bg-gray-100 border border-gray-300 rounded-lg p-4 mb-4"
+                onPress={() => setShowStationPicker(true)}
+                activeOpacity={0.7}
+              >
+                <Text className={tempStation ? "text-gray-800" : "text-gray-400"}>
+                  {stationName || "Select a station"}
+                </Text>
+              </TouchableOpacity>
+            )}
 
             <View className="flex-row gap-3">
               <TouchableOpacity
@@ -353,6 +429,65 @@ export default function Login() {
                 </Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Station Picker Modal */}
+      <Modal
+        visible={showStationPicker}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowStationPicker(false)}
+      >
+        <View className="flex-1 justify-end bg-black/50">
+          <View className="bg-white rounded-t-3xl p-6 max-h-[70%]">
+            <View className="flex-row justify-between items-center mb-4">
+              <Text className="text-xl font-bold text-gray-800">
+                Select Station
+              </Text>
+              <TouchableOpacity
+                onPress={() => setShowStationPicker(false)}
+                activeOpacity={0.7}
+              >
+                <Text className="text-gray-500 text-2xl">×</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView className="mb-4">
+              <TouchableOpacity
+                className="p-4 border-b border-gray-200"
+                onPress={() => {
+                  setTempStation(undefined);
+                  
+                  setShowStationPicker(false);
+                }}
+                activeOpacity={0.7}
+              >
+                <Text className={!tempStation ? "text-blue-600 font-semibold" : "text-gray-600"}>
+                  Select a station
+                </Text>
+              </TouchableOpacity>
+
+              {stations.map((stationName, index) => (
+                <TouchableOpacity
+                  key={index}
+                  className="p-4 border-b border-gray-200"
+                  onPress={() => {
+                    setTempStation(stationName.rNo.toString());
+                    setStationName(stationName.rName);  
+                    setStationPrice(stationName.rCost.toString());
+                    setStationType(stationName.type);
+                    setShowStationPicker(false);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text className={tempStation === stationName.rNo.toString() ? "text-blue-600 font-semibold" : "text-gray-800"}>
+                    {stationName.rName}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
           </View>
         </View>
       </Modal>
