@@ -3,31 +3,90 @@ import {
   showSuccessMessage,
 } from "@/src/components/toastMessage";
 import { useAuth } from "@/src/context/AuthContext";
-import api from "@/src/services/apiClient";
+import { apiUrlService } from "@/src/services/apiClient";
+import axios from "axios";
+import { CameraView, useCameraPermissions } from "expo-camera";
 import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Image, Text, TextInput, View } from "react-native";
+import {
+  Animated,
+  Easing,
+  Image,
+  Modal,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+
+// const SOUNDS = {
+//   NOTIFICATION: require("../assets/sounds/info.mp3"),
+//   ALERT: require("../assets/sounds/error.mp3"),
+//   MESSAGE: require("../assets/sounds/success.wav"),
+// };
+
 export default function ScannerScreen() {
+
   const [dots, setDots] = useState("");
   const [isPausedUI, setIsPausedUI] = useState(false);
   const [countdown, setCountdown] = useState(0);
-  const [editable, setEditable] = useState(true); // <- NEW
+  const [scannedData, setScannedData] = useState<string | null>(null);
+  const [facing, setFacing] = useState<"front" | "back">("back");
+  const [savedStation,setSavedStation] = useState<string>();
+  const [stationName,setStationName] = useState<string>();
+  const [foodName, setFoodName] = useState<string>();
+  const [foodId, setFoodId] = useState<string>();
+  const [stationPrice, setStationPrice] = useState<string>();
+  const [baseUrl,setBaseUrl] = useState<string>();
+  const [showConfirmation, setShowConfirmation] = useState(false);
+const [currentScanData, setCurrentScanData] = useState<string | null>(null);
 
   const { user } = useAuth();
+  const router = useRouter();
+
+  // Camera permissions
+  const [permission, requestPermission] = useCameraPermissions();
+
   // animations
   const pulse = useRef(new Animated.Value(1)).current;
   const fade = useRef(new Animated.Value(0)).current;
 
   // scanner refs
-  const inputRef = useRef<TextInput>(null);
-  const remainderRef = useRef("");
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownIntRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isPausedRef = useRef(false);
 
-  const END_GAP_MS = 150;
-  const PAUSE_MS = 5000;
+  const PAUSE_MS = 1500;
+
+  const fetchBaseUrl = async () => {
+
+      try {
+        const baseUrl = await apiUrlService.getBaseUrl();
+        setBaseUrl(baseUrl);
+        console.log("Base URL:", baseUrl);
+      } catch (error) {
+        console.error("Error loading base URL:", error);
+      }
+    };
+
+  const fetchStation = async () => {
+    try {
+      const savedStation = await apiUrlService.getStation();
+      console.log(`saved station ${savedStation}`);
+      const savedStationName = await apiUrlService.getStationName();
+      const savedFoodName = await apiUrlService.getFoodName();
+      const savedFood = await apiUrlService.getFood();
+      const savedStationPrice = await apiUrlService.getStationPrice();
+      setStationPrice(savedStationPrice);
+      setStationName(savedStationName);
+      setSavedStation(savedStation);
+      setFoodName(savedFoodName);
+      setFoodId(savedFood);
+    } catch (error) {
+      console.error("Error loading station:", error);
+    }
+  };
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -37,6 +96,8 @@ export default function ScannerScreen() {
   }, []);
 
   useEffect(() => {
+    fetchBaseUrl();
+    fetchStation();
     Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
@@ -53,6 +114,7 @@ export default function ScannerScreen() {
         }),
       ])
     ).start();
+    
   }, [pulse]);
 
   useEffect(() => {
@@ -65,12 +127,7 @@ export default function ScannerScreen() {
   }, [fade]);
 
   useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
     return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
       if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
       if (countdownIntRef.current) clearInterval(countdownIntRef.current);
     };
@@ -79,16 +136,7 @@ export default function ScannerScreen() {
   const startPause = () => {
     isPausedRef.current = true;
     setIsPausedUI(true);
-    setEditable(false); // <- hard-disable native edits
     setCountdown(PAUSE_MS / 1000);
-
-    if (timerRef.current) clearTimeout(timerRef.current);
-
-    remainderRef.current = "";
-    // Clear & blur so HID keystrokes have nowhere to go
-    inputRef.current?.clear?.();
-    inputRef.current?.setNativeProps?.({ text: "" });
-    inputRef.current?.blur?.(); // <- critical to avoid HID typing into it
 
     if (countdownIntRef.current) clearInterval(countdownIntRef.current);
     countdownIntRef.current = setInterval(() => {
@@ -105,29 +153,49 @@ export default function ScannerScreen() {
     pauseTimerRef.current = setTimeout(() => {
       isPausedRef.current = false;
       setIsPausedUI(false);
-      setEditable(true); // <- re-enable input
-      // slight delay helps avoid stray queued events on some devices
-      setTimeout(() => inputRef.current?.focus?.(), 0);
+      setScannedData(null);
     }, PAUSE_MS);
   };
 
-  const handleScan = (raw: string) => {
-    const id = raw.replace(/[\r\n]/g, "").trim();
-    if (!id) return;
-    console.log("Scanned RFID value:", id);
-    validateTransaction(id);
-    startPause();
-  };
+const handleScan = (data: string) => {
+  if (isPausedRef.current) return;
+  
+  const id = data.trim();
+  if (!id) return;
+  
+  console.log("Scanned QR code value:", id);
+  setCurrentScanData(id);
+  setShowConfirmation(true);
+  isPausedRef.current = true;
+};
 
-  const validateTransaction = async (rfid: string) => {
+const handleProceed = () => {
+  if (!currentScanData) return;
+  setShowConfirmation(false);
+  validateTransaction(currentScanData);
+  isPausedRef.current = false;
+};
+
+const handleCancel = () => {
+  setShowConfirmation(false);
+  setCurrentScanData(null);
+  isPausedRef.current = false;
+};
+
+  const validateTransaction = async (qrData: string) => {
     const data = {
-      cardUid: rfid,
-      amount: 1,
+      cardUid: qrData,
       operatorId: user?.accountCode || "unknown",
+      station: stationName?.toUpperCase() === "FOOD" ? foodId : savedStation,
     };
 
     try {
-      const response = await api.post("transaction/enter", data);
+      const response = await axios.post(`${baseUrl}/transaction/enter`, data, {
+        headers: {
+          "Content-Type": "application/json",
+        },
+        timeout: 10000,
+      });
       console.log("API response:", response.data);
 
       if (response.data.status === 0) {
@@ -137,35 +205,84 @@ export default function ScannerScreen() {
       if (response.data.status === 1) {
         showSuccessMessage(
           "Scan Success",
-          `${response.data.message} 
-          balance: ${response.data.responseData.balance}
-        `
+          `balance: ${response.data.responseData.balance}`
         );
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("API error:", error);
+
+      if (
+        error.code === "ERR_NETWORK" ||
+        error.message?.includes("Network Error")
+      ) {
+        showErrorMessage(
+          "Connection Error",
+          "Cannot connect to API server. Please check the API Base URL in login settings."
+        );
+      } else if (error.response?.status === 404) {
+        showErrorMessage(
+          "API Error",
+          "Endpoint not found. Please verify the API Base URL."
+        );
+      } else if (error.response?.status >= 500) {
+        showErrorMessage(
+          "Server Error",
+          "The API server is experiencing issues."
+        );
+      } else {
+        showErrorMessage(
+          "Scan Error",
+          error.response?.data?.message ||
+            "Failed to process scan. Please try again."
+        );
+      }
     }
   };
 
-  const flushIdle = () => {
-    console.log("Flushing idle");
-    console.log({ isPaused: isPausedRef.current });
+  const handleBarCodeScanned = ({ data }: { data: string }) => {
     if (isPausedRef.current) return;
-    const id = remainderRef.current.trim();
-    if (id) handleScan(id);
-    remainderRef.current = "";
-    inputRef.current?.clear?.();
-    inputRef.current?.setNativeProps?.({ text: "" });
-    inputRef.current?.focus?.();
+
+    setScannedData(data);
+    handleScan(data);
   };
 
-  const scheduleIdleFlush = () => {
-    console.log("Scheduling idle flush");
-    console.log({ isPaused: isPausedRef.current });
-    if (isPausedRef.current) return;
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(flushIdle, END_GAP_MS);
+  const toggleCameraFacing = () => {
+    setFacing((current) => (current === "back" ? "front" : "back"));
   };
+
+  const handleBackPress = () => {
+    router.back();
+  };
+
+  if (!permission) {
+    return <View />;
+  }
+
+  if (!permission.granted) {
+    return (
+      <LinearGradient
+        colors={["#ff9a9e", "#8e44ad", "#fbc531"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+          padding: 20,
+        }}
+      >
+        <Text className="text-white text-lg mb-4 text-center">
+          We need your permission to use the camera for QR code scanning
+        </Text>
+        <TouchableOpacity
+          className="bg-blue-600 px-6 py-3 rounded-lg"
+          onPress={requestPermission}
+        >
+          <Text className="text-white text-base">Grant Camera Permission</Text>
+        </TouchableOpacity>
+      </LinearGradient>
+    );
+  }
 
   return (
     <LinearGradient
@@ -174,71 +291,242 @@ export default function ScannerScreen() {
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
     >
-      <View className="flex-1 justify-center items-center p-8">
+      <View className="flex-1 justify-start items-center mt-10 p-8">
         <Image
           source={require("@/assets/images/gfl-logo.png")}
-          style={{ width: 200, height: 180, marginBottom: 40 }}
+          style={{ width: 200, height: 180, marginBottom: 10 }}
           resizeMode="contain"
         />
 
+        {scannedData && !isPausedUI && (
+          <Text className="text-white text-lg text-center font-medium mb-5">
+            Last scanned: {scannedData}
+          </Text>
+        )}
+         <Text className="text-white text-lg font-medium mb-1">
+            Operator Incharge
+          </Text>
+          <Text className="text-white text-3xl font-bold mb-5">
+            {user?.fullName}
+          </Text>
+          <View className="flex-col gap-3 mb-5">
+            <View className="bg-white/25 px-4 py-2 rounded-full">
+              <Text className="text-white text-sm font-bold">
+                Station: {stationName}
+              </Text>
+            </View>
+            {
+              stationName === "FOOD" ? <></> :
+            <View className="bg-white/25 px-4 py-2 rounded-full">
+              <Text className="text-white text-sm font-bold text-center">
+                Price: {stationPrice}
+              </Text>
+            </View>
+            }
+            {stationName?.toUpperCase() === "FOOD" && (
+              <View className="bg-white/25 px-4 py-2 rounded-full">
+                <Text className="text-white text-sm font-bold text-center">{foodName}</Text>
+              </View>
+            )}
+            </View>
+
         <Animated.View style={{ opacity: fade, transform: [{ scale: pulse }] }}>
-          <Text className="text-white text-2xl font-semibold tracking-wider">
-            {isPausedUI ? `Processing… ${countdown || ""}` : `Scanning${dots}`}
+          <Text className="text-white text-2xl font-semibold tracking-wider text-center">
+            {isPausedUI
+              ? `Processing… ${countdown || ""}`
+              : `Scan QR Code${dots}`}
           </Text>
         </Animated.View>
 
-        <TextInput
-          ref={inputRef}
-          editable={editable} // <- NEW
-          onFocus={() => {
-            // If something tried to focus while paused, immediately blur
-            if (isPausedRef.current) inputRef.current?.blur?.();
-          }}
-          onChangeText={(t) => {
-            // If paused or non-editable, nuke anything that slipped in
-            if (isPausedRef.current || !editable) {
-              inputRef.current?.setNativeProps?.({ text: "" });
-              remainderRef.current = "";
-              return;
-            }
+        <View style={styles.cameraContainer}>
+          {!isPausedUI ? (
+            <CameraView
+              style={styles.camera}
+              facing={facing}
+              onBarcodeScanned={
+                isPausedRef.current ? undefined : handleBarCodeScanned
+              }
+              barcodeScannerSettings={{
+                barcodeTypes: ["qr"],
+              }}
+            >
+              <View style={styles.overlay}>
+                <View style={styles.scanFrame} />
+                <TouchableOpacity
+                  style={styles.flipButton}
+                  onPress={toggleCameraFacing}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.flipButtonText}>🔄</Text>
+                </TouchableOpacity>
+              </View>
+            </CameraView>
+          ) : (
+            <View style={styles.pausedOverlay}>
+              <Text className="text-white text-lg font-semibold text-center">
+                Processing scanned data...
+              </Text>
+              <Text className="text-white text-sm mt-2">
+                Resuming in {countdown} seconds
+              </Text>
+            </View>
+          )}
+        </View>
 
-            const normalized = t.replace(/\r/g, "");
-            const parts = normalized.split("\n");
+              <TouchableOpacity
+        style={styles.backButton}
+        onPress={handleBackPress}
+        activeOpacity={0.7}
+      >
+        <Text style={styles.backButtonText}>← Back</Text>
+      </TouchableOpacity>
 
-            for (let i = 0; i < parts.length - 1; i++) {
-              const segment = parts[i].trim();
-              if (segment) handleScan(segment);
-              if (isPausedRef.current) break; // scan triggered pause
-            }
-
-            if (!isPausedRef.current) {
-              const remainder = parts[parts.length - 1] ?? "";
-              remainderRef.current = remainder;
-              inputRef.current?.setNativeProps?.({ text: remainder });
-              scheduleIdleFlush();
-            } else {
-              inputRef.current?.setNativeProps?.({ text: "" });
-              remainderRef.current = "";
-            }
-          }}
-          onSubmitEditing={() => {
-            console.log({ isPaused: isPausedRef.current });
-            if (isPausedRef.current || !editable) return;
-            if (timerRef.current) clearTimeout(timerRef.current);
-            flushIdle();
-          }}
-          blurOnSubmit={false}
-          autoFocus
-          showSoftInputOnFocus={false}
-          style={{ position: "absolute", width: 1, height: 1, opacity: 0 }}
-          caretHidden
-          importantForAutofill="no"
-          autoCorrect={false}
-          autoCapitalize="none"
-          keyboardType="visible-password"
-          multiline={false}
-        />
       </View>
+
+
+      <Modal
+  animationType="fade"
+  transparent={true}
+  visible={showConfirmation}
+  onRequestClose={handleCancel}
+>
+  <View style={styles.modalOverlay}>
+    <View style={styles.modalContent}>
+      <Text style={styles.modalTitle}>Confirm Transaction</Text>
+      <Text style={styles.modalText}>
+        Proceed with scanning {currentScanData}?
+      </Text>
+      <View style={styles.buttonContainer}>
+        <TouchableOpacity
+          style={[styles.button, styles.cancelButton]}
+          onPress={handleCancel}
+        >
+          <Text style={styles.buttonText}>Cancel</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.button, styles.proceedButton]}
+          onPress={handleProceed}
+        >
+          <Text style={styles.buttonText}>Proceed</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  </View>
+</Modal>
     </LinearGradient>
   );
 }
+
+const styles = StyleSheet.create({
+  cameraContainer: {
+    width: 300,
+    height: 300,
+    borderRadius: 20,
+    overflow: "hidden",
+    marginVertical: 20,
+    backgroundColor: "#000",
+  },
+  camera: {
+    flex: 1,
+  },
+  overlay: {
+    flex: 1,
+    backgroundColor: "transparent",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  scanFrame: {
+    width: 250,
+    height: 250,
+    borderWidth: 2,
+    borderColor: "#fff",
+    borderRadius: 10,
+    backgroundColor: "transparent",
+  },
+  pausedOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.8)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  flipButton: {
+    position: "absolute",
+    bottom: 20,
+    right: 20,
+    backgroundColor: "rgba(255, 255, 255, 0.3)",
+    borderRadius: 30,
+    width: 50,
+    height: 50,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  flipButtonText: {
+    fontSize: 24,
+  },
+  backButton: {
+    backgroundColor: "rgba(205, 4, 4, 0.5)",
+    marginTop:10,
+    paddingHorizontal: 20,
+    paddingVertical: 20,
+    borderRadius: 20,
+    zIndex: 10,
+  },
+  backButtonText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "600",
+  },
+
+  // 5. Add these styles to your StyleSheet
+modalOverlay: {
+  flex: 1,
+  backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  justifyContent: 'center',
+  alignItems: 'center',
+  padding: 20,
+},
+modalContent: {
+  width: '80%',
+  backgroundColor: 'white',
+  borderRadius: 10,
+  padding: 20,
+  alignItems: 'center',
+  elevation: 5,
+},
+modalTitle: {
+  fontSize: 18,
+  fontWeight: 'bold',
+  marginBottom: 10,
+  color: '#333',
+},
+modalText: {
+  fontSize: 16,
+  marginBottom: 20,
+  textAlign: 'center',
+  color: '#555',
+},
+buttonContainer: {
+  flexDirection: 'row',
+  justifyContent: 'space-between',
+  width: '100%',
+},
+button: {
+  flex: 1,
+  padding: 12,
+  borderRadius: 5,
+  alignItems: 'center',
+  marginHorizontal: 5,
+},
+cancelButton: {
+  backgroundColor: '#e74c3c',
+},
+proceedButton: {
+  backgroundColor: '#2ecc71',
+},
+buttonText: {
+  color: 'white',
+  fontWeight: 'bold',
+},
+});

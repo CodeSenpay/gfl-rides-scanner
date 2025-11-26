@@ -1,14 +1,166 @@
 // lib/api.ts
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
 import * as SecureStore from "expo-secure-store";
 
+// Default base URL - empty by default, must be configured by user
+const DEFAULT_BASE_URL = "localhost";
+
 // Create axios instance
 export const api = axios.create({
-  baseURL: process.env.EXPO_PUBLIC_BASE_API_PATH,
+  baseURL: DEFAULT_BASE_URL,
   headers: {
     "Content-Type": "application/json",
   },
 });
+
+// API URL management
+export const apiUrlService = {
+
+  //Get food 
+  getFoodName: async (): Promise<string> => {
+     try {
+      const savedFoodName = await AsyncStorage.getItem("foodName");
+      return savedFoodName || "";
+    } catch (error) {
+      console.error("Error retrieving type:", error);
+      return "";
+    }
+  },
+
+
+  //Set food
+  setFoodName: async (foodName:string) => {
+    try{
+      await AsyncStorage.setItem("foodName", foodName)
+    }catch(error){
+      console.error("Error retrieving type:", error);
+    }
+  },
+
+  //Get food 
+  getFood: async (): Promise<string> => {
+     try {
+      const savedFood = await AsyncStorage.getItem("food");
+      return savedFood || "";
+    } catch (error) {
+      console.error("Error retrieving type:", error);
+      return "";
+    }
+  },
+
+
+  //Set food
+  setFood: async (food:string) => {
+    try{
+      await AsyncStorage.setItem("food", food)
+    }catch(error){
+      console.error("Error retrieving type:", error);
+    }
+  },
+
+
+  // Get the type 
+  getType: async (): Promise<string> => {
+    try {
+      const savedType = await AsyncStorage.getItem("type");
+      return savedType || "";
+    } catch (error) {
+      console.error("Error retrieving type:", error);
+      return "";
+    }
+  },
+
+  // Set the Type
+  setType: async (type: string) => {
+    try{
+      await AsyncStorage.setItem("type", type)
+    }catch(error){
+      console.error("Error retrieving type:", error);
+    }
+    },
+
+  // Get the current API base URL
+  getBaseUrl: async (): Promise<string> => {
+    try {
+      const savedUrl = await AsyncStorage.getItem("apiBaseUrl");
+      return savedUrl || DEFAULT_BASE_URL;
+    } catch (error) {
+      console.error("Error retrieving API URL:", error);
+      return DEFAULT_BASE_URL;
+    }
+  },
+
+  // Set a new API base URL
+  setBaseUrl: async (url: string) => {
+    try {
+      await AsyncStorage.setItem("apiBaseUrl", url);
+      api.defaults.baseURL = url;
+    } catch (error) {
+      console.error("Error setting API URL:", error);
+    }
+  },
+
+  // Get the station
+  getStation: async (): Promise<string> => {
+    try {
+      const savedStation = await AsyncStorage.getItem("station");
+      return savedStation || "";
+    } catch (error) {
+      console.error("Error retrieving station:", error);
+      return "";
+    }
+  },
+
+  // Set station
+  setStation: async (station: string | undefined) => {
+    try {
+      await AsyncStorage.setItem("station", station || "");
+    } catch (error) {
+      console.error("Error setting station:", error);
+    }
+  },
+  //Get the Station Name
+   getStationName: async (): Promise<string> => {
+   try {
+     const savedStationName = await AsyncStorage.getItem("stationName");
+     return savedStationName || "";
+   } catch (error) {
+     console.error("Error retrieving station name:", error);
+     return "";
+   }
+  },
+  
+  //Set the Station Name
+  setStationName: async (stationName: string | undefined) => {
+   try {
+     await AsyncStorage.setItem("stationName", stationName || "");
+   } catch (error) {
+     console.error("Error setting station name:", error);
+   }
+  },
+
+ // Set the Station Price
+ setStationPrice: async (stationPrice: string | undefined) => {
+   try {
+     await AsyncStorage.setItem("stationPrice", stationPrice || "");
+   } catch (error) {
+     console.error("Error setting station price:", error);
+   }
+ },
+
+ //Get the Station Price
+ getStationPrice: async (): Promise<string> => {
+   try {
+     const savedStationPrice = await AsyncStorage.getItem("stationPrice");
+     return savedStationPrice || "";
+   } catch (error) {
+     console.error("Error retrieving station price:", error);
+     return "";
+   }
+ },
+};
+
 
 // Token management
 export const tokenService = {
@@ -41,14 +193,19 @@ export const tokenService = {
   },
 };
 
-// Request interceptor to add token to all requests
+// Request interceptor to add token and update base URL
 api.interceptors.request.use(
   async (config) => {
-    const token = await tokenService.getToken();
-    console.log("Attaching token to request:", token);
-    if (token) {
-      config.headers.Authorization = token;
-    }
+    // Update base URL from storage
+    const baseUrl = await apiUrlService.getBaseUrl();
+    config.baseURL = baseUrl;
+
+    // // Add token to request
+    // const token = await tokenService.getToken();
+    // console.log("Attaching token to request:", token);
+    // if (token) {
+    //   config.headers.Authorization = token;
+    // }
     return config;
   },
 

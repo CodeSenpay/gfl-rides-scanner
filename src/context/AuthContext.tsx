@@ -4,16 +4,16 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { tokenService } from "../services/apiClient";
 
 type User = {
-  type: string;
   accountCode: string;
   fullName: string;
+  type: string;
 };
 
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
-  login: (token: string, userData: User) => Promise<void>;
+  login: ( userData: User) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -41,9 +41,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  const login = async (newToken: string, userData: User) => {
-    await tokenService.setToken(newToken);
-    setToken(newToken);
+  const login = async ( userData: User) => {
+    // await tokenService.setToken(newToken);
+    // setToken(newToken);
     setUser(userData);
     router.replace("/"); // Redirect to main app
   };
@@ -52,7 +52,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     await tokenService.removeToken();
     setToken(null);
     setUser(null);
-    router.replace("/login"); // Redirect to login
+    router.replace("/(auth)/login"); // Redirect to login
   };
 
   return (
