@@ -47,6 +47,10 @@ function RootLayoutNav() {
             name="exit-scanner"
             options={{ headerShown: false, statusBarHidden: true }}
           />
+          <Stack.Screen
+            name="balance-scanner"
+            options={{ headerShown: false, statusBarHidden: true }}
+          />
         </Stack>
       )}
     </>
