@@ -46,6 +46,9 @@ export default function Login() {
   const [stationType,setStationType] = useState<string>();
   const [stationPrice, setStationPrice] = useState<string>();
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [password, setPassword] = useState('');
+  const [passwordError, setPasswordError] = useState(false);
   const { login } = useAuth();
 
   const router = useRouter();
@@ -129,12 +132,24 @@ export default function Login() {
   };
 
   const openSettingsModal = () => {
-    setTempApiUrl(apiBaseUrl);
-    setTempStation(station);
-    setShowSettingsModal(true);
-    // Fetch stations when modal opens if API URL is set
-    if (apiBaseUrl && apiBaseUrl.trim() !== "") {
-      fetchStations(apiBaseUrl);
+    setPassword('');
+    setPasswordError(false);
+    setShowPasswordModal(true);
+  };
+
+  const handlePasswordSubmit = () => {
+    if (password === '2468') {
+      setShowPasswordModal(false);
+      setTempApiUrl(apiBaseUrl);
+      setTempStation(station);
+      setShowSettingsModal(true);
+      // Fetch stations when modal opens if API URL is set
+      if (apiBaseUrl && apiBaseUrl.trim() !== "") {
+        fetchStations(apiBaseUrl);
+      }
+    } else {
+      setPasswordError(true);
+      setPassword('');
     }
   };
 
@@ -427,6 +442,82 @@ export default function Login() {
                 <Text className="text-white text-center font-semibold">
                   Save
                 </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Password Modal */}
+      <Modal
+        visible={showPasswordModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowPasswordModal(false)}
+      >
+        <View style={{
+          flex: 1,
+          backgroundColor: 'rgba(0,0,0,0.5)',
+          justifyContent: 'center',
+          alignItems: 'center',
+          padding: 20,
+        }}>
+          <View style={{
+            backgroundColor: 'white',
+            padding: 20,
+            borderRadius: 10,
+            width: '100%',
+            maxWidth: 350,
+          }}>
+            <Text style={{
+              fontSize: 18,
+              fontWeight: 'bold',
+              marginBottom: 15,
+              textAlign: 'center',
+            }}>Enter Passcode</Text>
+            
+            <TextInput
+              style={{
+                borderWidth: 1,
+                borderColor: passwordError ? 'red' : '#ccc',
+                borderRadius: 5,
+                padding: 10,
+                marginBottom: 10,
+                fontSize: 16,
+              }}
+              placeholder="Enter passcode"
+              secureTextEntry
+              value={password}
+              onChangeText={setPassword}
+              onSubmitEditing={handlePasswordSubmit}
+              autoFocus
+            />
+            
+            {passwordError && (
+              <Text style={{ color: 'red', marginBottom: 10, textAlign: 'center' }}>
+                Incorrect passcode. Please try again.
+              </Text>
+            )}
+            
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+              <TouchableOpacity
+                style={{
+                  padding: 10,
+                  marginRight: 10,
+                }}
+                onPress={() => setShowPasswordModal(false)}
+              >
+                <Text style={{ color: '#666' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{
+                  backgroundColor: '#007AFF',
+                  padding: 10,
+                  borderRadius: 5,
+                }}
+                onPress={handlePasswordSubmit}
+              >
+                <Text style={{ color: 'white' }}>Submit</Text>
               </TouchableOpacity>
             </View>
           </View>

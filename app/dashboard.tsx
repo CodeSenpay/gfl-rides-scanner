@@ -295,7 +295,10 @@ export default function Dashboard() {
         style={styles.fab}
         onPress={() => router.push('/balance-scanner')}
       >
-        <Ionicons name="scan" size={24} color="white" />
+        <View style={styles.fabContent}>
+          <Ionicons name="wallet-outline" size={20} color="white" />
+          <Text style={styles.fabText}>Check Balance</Text>
+        </View>
       </TouchableOpacity>
     </LinearGradient>
   );
@@ -307,9 +310,9 @@ const styles = StyleSheet.create({
     right: 20,
     top: 60,
     backgroundColor: '#8e44ad',
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    paddingHorizontal: 16,
+    height: 48,
+    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
     elevation: 5,
@@ -317,5 +320,16 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 3.84,
+  },
+  fabContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fabText: {
+    color: 'white',
+    marginLeft: 8,
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

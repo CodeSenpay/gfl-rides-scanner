@@ -299,11 +299,11 @@ const handleCancel = () => {
         />
 
         {scannedData && !isPausedUI && (
-          <Text className="text-white text-lg text-center font-medium">
+          <Text className="text-white text-lg text-center font-medium mb-5">
             Last scanned: {scannedData}
           </Text>
         )}
-         <Text className="text-white text-lg font-medium mb-4">
+         <Text className="text-white text-lg font-medium mb-1">
             Operator Incharge
           </Text>
           <Text className="text-white text-3xl font-bold mb-5">
