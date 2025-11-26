@@ -13,6 +13,7 @@ import {
   Animated,
   Easing,
   Image,
+  Modal,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -36,7 +37,11 @@ export default function ScannerScreen() {
   const [stationName,setStationName] = useState<string>();
   const [foodName, setFoodName] = useState<string>();
   const [foodId, setFoodId] = useState<string>();
+  const [stationPrice, setStationPrice] = useState<string>();
   const [baseUrl,setBaseUrl] = useState<string>();
+  const [showConfirmation, setShowConfirmation] = useState(false);
+const [currentScanData, setCurrentScanData] = useState<string | null>(null);
+
   const { user } = useAuth();
   const router = useRouter();
 
@@ -72,6 +77,8 @@ export default function ScannerScreen() {
       const savedStationName = await apiUrlService.getStationName();
       const savedFoodName = await apiUrlService.getFoodName();
       const savedFood = await apiUrlService.getFood();
+      const savedStationPrice = await apiUrlService.getStationPrice();
+      setStationPrice(savedStationPrice);
       setStationName(savedStationName);
       setSavedStation(savedStation);
       setFoodName(savedFoodName);
@@ -150,13 +157,30 @@ export default function ScannerScreen() {
     }, PAUSE_MS);
   };
 
-  const handleScan = (data: string) => {
-    const id = data.trim();
-    if (!id) return;
-    console.log("Scanned QR code value:", id);
-    validateTransaction(id);
-    startPause();
-  };
+const handleScan = (data: string) => {
+  if (isPausedRef.current) return;
+  
+  const id = data.trim();
+  if (!id) return;
+  
+  console.log("Scanned QR code value:", id);
+  setCurrentScanData(id);
+  setShowConfirmation(true);
+  isPausedRef.current = true;
+};
+
+const handleProceed = () => {
+  if (!currentScanData) return;
+  setShowConfirmation(false);
+  validateTransaction(currentScanData);
+  isPausedRef.current = false;
+};
+
+const handleCancel = () => {
+  setShowConfirmation(false);
+  setCurrentScanData(null);
+  isPausedRef.current = false;
+};
 
   const validateTransaction = async (qrData: string) => {
     const data = {
@@ -267,46 +291,43 @@ export default function ScannerScreen() {
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
     >
-      <TouchableOpacity
-        style={styles.backButton}
-        onPress={handleBackPress}
-        activeOpacity={0.7}
-      >
-        <Text style={styles.backButtonText}>← Back</Text>
-      </TouchableOpacity>
-      <View className="flex-1 justify-center items-center p-8">
+      <View className="flex-1 justify-start items-center mt-10 p-8">
         <Image
           source={require("@/assets/images/gfl-logo.png")}
-          style={{ width: 200, height: 180, marginBottom: 40 }}
+          style={{ width: 200, height: 180, marginBottom: 10 }}
           resizeMode="contain"
         />
 
-         <Text className="text-white text-lg font-medium mb-3">
+        {scannedData && !isPausedUI && (
+          <Text className="text-white text-lg text-center font-medium">
+            Last scanned: {scannedData}
+          </Text>
+        )}
+         <Text className="text-white text-lg font-medium mb-4">
             Operator Incharge
           </Text>
-          <Text className="text-white text-3xl font-bold mb-3">
+          <Text className="text-white text-3xl font-bold mb-5">
             {user?.fullName}
           </Text>
-          <View className="flex-row gap-3 mb-5">
+          <View className="flex-col gap-3 mb-5">
             <View className="bg-white/25 px-4 py-2 rounded-full">
               <Text className="text-white text-sm font-bold">
-                {user?.type}
+                Station: {stationName}
               </Text>
             </View>
+            {
+              stationName === "FOOD" ? <></> :
             <View className="bg-white/25 px-4 py-2 rounded-full">
-              <Text className="text-white text-sm font-bold">
-                {stationName}
+              <Text className="text-white text-sm font-bold text-center">
+                Price: {stationPrice}
               </Text>
             </View>
-            {stationName?.toUpperCase() === "FOOD" ? 
-            <View className="bg-white/25 px-4 py-2 rounded-full">
-              <Text className="text-white text-sm font-bold">
-                {foodName}
-              </Text>
-            </View>:
-            <></>
-
             }
+            {stationName?.toUpperCase() === "FOOD" && (
+              <View className="bg-white/25 px-4 py-2 rounded-full">
+                <Text className="text-white text-sm font-bold text-center">{foodName}</Text>
+              </View>
+            )}
             </View>
 
         <Animated.View style={{ opacity: fade, transform: [{ scale: pulse }] }}>
@@ -352,12 +373,46 @@ export default function ScannerScreen() {
           )}
         </View>
 
-        {scannedData && !isPausedUI && (
-          <Text className="text-white text-sm mt-4 text-center">
-            Last scanned: {scannedData}
-          </Text>
-        )}
+              <TouchableOpacity
+        style={styles.backButton}
+        onPress={handleBackPress}
+        activeOpacity={0.7}
+      >
+        <Text style={styles.backButtonText}>← Back</Text>
+      </TouchableOpacity>
+
       </View>
+
+
+      <Modal
+  animationType="fade"
+  transparent={true}
+  visible={showConfirmation}
+  onRequestClose={handleCancel}
+>
+  <View style={styles.modalOverlay}>
+    <View style={styles.modalContent}>
+      <Text style={styles.modalTitle}>Confirm Transaction</Text>
+      <Text style={styles.modalText}>
+        Proceed with scanning {currentScanData}?
+      </Text>
+      <View style={styles.buttonContainer}>
+        <TouchableOpacity
+          style={[styles.button, styles.cancelButton]}
+          onPress={handleCancel}
+        >
+          <Text style={styles.buttonText}>Cancel</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.button, styles.proceedButton]}
+          onPress={handleProceed}
+        >
+          <Text style={styles.buttonText}>Proceed</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  </View>
+</Modal>
     </LinearGradient>
   );
 }
@@ -382,8 +437,8 @@ const styles = StyleSheet.create({
   },
 
   scanFrame: {
-    width: 200,
-    height: 200,
+    width: 250,
+    height: 250,
     borderWidth: 2,
     borderColor: "#fff",
     borderRadius: 10,
@@ -411,12 +466,10 @@ const styles = StyleSheet.create({
     fontSize: 24,
   },
   backButton: {
-    position: "absolute",
-    top: 860,
-    left: 250,
     backgroundColor: "rgba(205, 4, 4, 0.5)",
+    marginTop:10,
     paddingHorizontal: 20,
-    paddingVertical: 10,
+    paddingVertical: 20,
     borderRadius: 20,
     zIndex: 10,
   },
@@ -425,4 +478,55 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
   },
+
+  // 5. Add these styles to your StyleSheet
+modalOverlay: {
+  flex: 1,
+  backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  justifyContent: 'center',
+  alignItems: 'center',
+  padding: 20,
+},
+modalContent: {
+  width: '80%',
+  backgroundColor: 'white',
+  borderRadius: 10,
+  padding: 20,
+  alignItems: 'center',
+  elevation: 5,
+},
+modalTitle: {
+  fontSize: 18,
+  fontWeight: 'bold',
+  marginBottom: 10,
+  color: '#333',
+},
+modalText: {
+  fontSize: 16,
+  marginBottom: 20,
+  textAlign: 'center',
+  color: '#555',
+},
+buttonContainer: {
+  flexDirection: 'row',
+  justifyContent: 'space-between',
+  width: '100%',
+},
+button: {
+  flex: 1,
+  padding: 12,
+  borderRadius: 5,
+  alignItems: 'center',
+  marginHorizontal: 5,
+},
+cancelButton: {
+  backgroundColor: '#e74c3c',
+},
+proceedButton: {
+  backgroundColor: '#2ecc71',
+},
+buttonText: {
+  color: 'white',
+  fontWeight: 'bold',
+},
 });

@@ -5,7 +5,7 @@ import axios from "axios";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 interface StationProps {
   rNo: number;
@@ -121,28 +121,31 @@ export default function Dashboard() {
           <Text className="text-white text-3xl font-bold mb-3">
             {user?.fullName}
           </Text>
-          <View className="flex-row gap-3">
+          <View className="flex-col gap-3">
             <View className="bg-white/25 px-4 py-2 rounded-full">
-              <Text className="text-white text-sm font-bold">
+              <Text className="text-white text-sm font-bold text-center">
                 {user?.type.toUpperCase()}
               </Text>
             </View>
             <View className="bg-white/25 px-4 py-2 rounded-full">
-              <Text className="text-white text-sm font-bold">
-                {stationName}
+              <Text className="text-white text-sm font-bold text-center">
+                Station: {stationName}
               </Text>
             </View>
+            {
+            stationName === "FOOD" ? <></> :  
             <View className="bg-white/25 px-4 py-2 rounded-full">
-              <Text className="text-white text-sm font-bold">
-                Price:{stationPrice}
+              <Text className="text-white text-sm font-bold text-center">
+                Price: {stationPrice}
               </Text>
             </View>
+            }
           </View>
         </View>
         {/* Start Scanning Button */}
         {stationName?.toLowerCase() != "entrance" &&
         stationName?.toLowerCase() != "exit" ? (
-          <View className="flex flex-col gap-8 w-full items-center">
+          <View className="flex flex-col gap-5 w-full items-center">
             {stationName?.toUpperCase() === 'FOOD' && (
               <View className="w-full mb-4">
                 <TouchableOpacity
@@ -150,7 +153,7 @@ export default function Dashboard() {
                   className="bg-white/90 p-4 rounded-lg border border-gray-200 w-full"
                 >
                   <Text className="text-gray-700">
-                    {selectedRideName ? selectedRideName: 'Select a ride...'}
+                    {selectedRideName ? selectedRideName: 'Select food...'}
                   </Text>
                 </TouchableOpacity>
                 
@@ -286,6 +289,33 @@ export default function Dashboard() {
           </TouchableOpacity>
         </View>
       </View>
+      
+      {/* Floating Action Button */}
+      <TouchableOpacity 
+        style={styles.fab}
+        onPress={() => router.push('/balance-scanner')}
+      >
+        <Ionicons name="scan" size={24} color="white" />
+      </TouchableOpacity>
     </LinearGradient>
   );
 }
+
+const styles = StyleSheet.create({
+  fab: {
+    position: 'absolute',
+    right: 20,
+    top: 60,
+    backgroundColor: '#8e44ad',
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+  },
+});
