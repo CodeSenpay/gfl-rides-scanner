@@ -1,6 +1,6 @@
 import {
-    showErrorMessage,
-    showInfoMessage
+  showErrorMessage,
+  showInfoMessage,
 } from "@/src/components/toastMessage";
 import { useAuth } from "@/src/context/AuthContext";
 import { apiUrlService } from "@/src/services/apiClient";
@@ -10,13 +10,15 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
-    Animated,
-    Easing,
-    Image,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  Animated,
+  Easing,
+  Image,
+  Platform,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 export default function BalanceScannerScreen() {
@@ -24,10 +26,10 @@ export default function BalanceScannerScreen() {
   const [isPausedUI, setIsPausedUI] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [scannedData, setScannedData] = useState<string | null>(null);
-  const [facing, setFacing] = useState<"front" | "back">("back");
-  const [savedStation,setSavedStation] = useState<string>();
-  const [stationName,setStationName] = useState<string>();
-  const [baseUrl,setBaseUrl] = useState<string>();
+  const [facing, setFacing] = useState<"front" | "back">("front");
+  const [savedStation, setSavedStation] = useState<string>();
+  const [stationName, setStationName] = useState<string>();
+  const [baseUrl, setBaseUrl] = useState<string>();
 
   const { user } = useAuth();
   const router = useRouter();
@@ -55,16 +57,16 @@ export default function BalanceScannerScreen() {
     }
   };
 
-    const fetchStation = async () => {
-      try {
-        const savedStation = await apiUrlService.getStation();
-        const savedStationName = await apiUrlService.getStationName();
-        setStationName(savedStationName);
-        setSavedStation(savedStation);
-      } catch (error) {
-        console.error("Error loading station:", error);
-      }
-    };
+  const fetchStation = async () => {
+    try {
+      const savedStation = await apiUrlService.getStation();
+      const savedStationName = await apiUrlService.getStationName();
+      setStationName(savedStationName);
+      setSavedStation(savedStation);
+    } catch (error) {
+      console.error("Error loading station:", error);
+    }
+  };
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -148,19 +150,27 @@ export default function BalanceScannerScreen() {
       cardUid: qrData,
     };
     try {
-      const response = await axios.post(`${baseUrl}/report/check-balance-card`, data, {
-        headers: {
-          "Content-Type": "application/json",
-        },
-        timeout: 10000,
-      });
+      const response = await axios.post(
+        `${baseUrl}/report/check-balance-card`,
+        data,
+        {
+          headers: {
+            "Content-Type": "application/json",
+          },
+          timeout: 10000,
+        }
+      );
 
       if (response.data.status === 0) {
         showErrorMessage("Scan Error", response.data.message, 5000);
       }
 
       if (response.data.status === 1) {
-        showInfoMessage("Balance Info", `Your current balance is ${response.data.responseData[0].balance}`, 5000)
+        showInfoMessage(
+          "Balance Info",
+          `Your current balance is ${response.data.responseData[0].balance}`,
+          5000
+        );
       }
     } catch (error: any) {
       console.error("API error:", error);
@@ -238,6 +248,9 @@ export default function BalanceScannerScreen() {
     );
   }
 
+  const topInset =
+    Platform.OS === "android" ? StatusBar.currentHeight ?? 0 : 0;
+
   return (
     <LinearGradient
       colors={["#ff9a9e", "#8e44ad", "#fbc531"]}
@@ -245,28 +258,30 @@ export default function BalanceScannerScreen() {
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
     >
+      {/* Floating return button - top-left */}
       <TouchableOpacity
-        style={styles.backButton}
+        style={[styles.backButton, { top: topInset + 12 }]}
         onPress={handleBackPress}
         activeOpacity={0.7}
       >
         <Text style={styles.backButtonText}>← Return</Text>
       </TouchableOpacity>
+
       <View className="flex-1 justify-center items-center p-8">
         <Image
           source={require("@/assets/images/gfl-logo.png")}
           style={{ width: 200, height: 180, marginBottom: 40 }}
           resizeMode="contain"
         />
-          <Text className="text-white text-lg font-medium mb-3">
-            Operator Incharge
-          </Text>
-          <Text className="text-white text-3xl font-bold mb-5">
-            {user?.fullName}
-          </Text>
-         <Text className="text-white text-xl font-bold mb-5">
-            Check Your Balance
-          </Text>
+        <Text className="text-white text-lg font-medium mb-3">
+          Operator Incharge
+        </Text>
+        <Text className="text-white text-3xl font-bold mb-5">
+          {user?.fullName}
+        </Text>
+        <Text className="text-white text-xl font-bold mb-5">
+          Check Your Balance
+        </Text>
 
         <Animated.View style={{ opacity: fade, transform: [{ scale: pulse }] }}>
           <Text className="text-white text-2xl font-semibold tracking-wider text-center">
@@ -275,7 +290,6 @@ export default function BalanceScannerScreen() {
               : `Scan QR Code${dots}`}
           </Text>
         </Animated.View>
-        
 
         <View style={styles.cameraContainer}>
           {!isPausedUI ? (
@@ -369,14 +383,12 @@ const styles = StyleSheet.create({
   flipButtonText: {
     fontSize: 24,
   },
-
   backButton: {
     position: "absolute",
-    top: 860,
-    left: 250,
-    backgroundColor: "rgba(205, 4, 4, 0.5)",
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    left: 16,
+    backgroundColor: "rgba(0, 0, 0, 0.35)",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     borderRadius: 20,
     zIndex: 20,
   },

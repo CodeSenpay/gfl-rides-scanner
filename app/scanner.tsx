@@ -14,70 +14,67 @@ import {
   Easing,
   Image,
   Modal,
+  Platform,
+  ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 
-// const SOUNDS = {
-//   NOTIFICATION: require("../assets/sounds/info.mp3"),
-//   ALERT: require("../assets/sounds/error.mp3"),
-//   MESSAGE: require("../assets/sounds/success.wav"),
-// };
-
 export default function ScannerScreen() {
-
   const [dots, setDots] = useState("");
   const [isPausedUI, setIsPausedUI] = useState(false);
   const [countdown, setCountdown] = useState(0);
-  const [scannedData, setScannedData] = useState<string | null>(null);
-  const [facing, setFacing] = useState<"front" | "back">("back");
-  const [savedStation,setSavedStation] = useState<string>();
-  const [stationName,setStationName] = useState<string>();
+
+  const [scannedData, setScannedData] = useState<string | null>(null); // LAST SCANNED
+  const [facing, setFacing] = useState<"front" | "back">("front");
+
+  const [savedStation, setSavedStation] = useState<string>();
+  const [stationName, setStationName] = useState<string>();
   const [foodName, setFoodName] = useState<string>();
   const [foodId, setFoodId] = useState<string>();
   const [stationPrice, setStationPrice] = useState<string>();
-  const [baseUrl,setBaseUrl] = useState<string>();
+  const [baseUrl, setBaseUrl] = useState<string>();
+
   const [showConfirmation, setShowConfirmation] = useState(false);
-const [currentScanData, setCurrentScanData] = useState<string | null>(null);
+  const [currentScanData, setCurrentScanData] = useState<string | null>(null); // TEMP SCAN VALUE
 
   const { user } = useAuth();
   const router = useRouter();
 
-  // Camera permissions
+  const { width, height } = useWindowDimensions();
+  const isSmallDevice = width < 340 || height < 640;
+
   const [permission, requestPermission] = useCameraPermissions();
 
-  // animations
   const pulse = useRef(new Animated.Value(1)).current;
   const fade = useRef(new Animated.Value(0)).current;
 
-  // scanner refs
   const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownIntRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isPausedRef = useRef(false);
 
-  const PAUSE_MS = 1500;
 
   const fetchBaseUrl = async () => {
-
-      try {
-        const baseUrl = await apiUrlService.getBaseUrl();
-        setBaseUrl(baseUrl);
-        console.log("Base URL:", baseUrl);
-      } catch (error) {
-        console.error("Error loading base URL:", error);
-      }
-    };
+    try {
+      const baseUrl = await apiUrlService.getBaseUrl();
+      setBaseUrl(baseUrl);
+    } catch (error) {
+      console.error("Error loading base URL:", error);
+    }
+  };
 
   const fetchStation = async () => {
     try {
       const savedStation = await apiUrlService.getStation();
-      console.log(`saved station ${savedStation}`);
       const savedStationName = await apiUrlService.getStationName();
       const savedFoodName = await apiUrlService.getFoodName();
       const savedFood = await apiUrlService.getFood();
       const savedStationPrice = await apiUrlService.getStationPrice();
+
       setStationPrice(savedStationPrice);
       setStationName(savedStationName);
       setSavedStation(savedStation);
@@ -98,6 +95,7 @@ const [currentScanData, setCurrentScanData] = useState<string | null>(null);
   useEffect(() => {
     fetchBaseUrl();
     fetchStation();
+
     Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
@@ -114,8 +112,7 @@ const [currentScanData, setCurrentScanData] = useState<string | null>(null);
         }),
       ])
     ).start();
-    
-  }, [pulse]);
+  }, []);
 
   useEffect(() => {
     Animated.timing(fade, {
@@ -124,7 +121,7 @@ const [currentScanData, setCurrentScanData] = useState<string | null>(null);
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [fade]);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -133,54 +130,42 @@ const [currentScanData, setCurrentScanData] = useState<string | null>(null);
     };
   }, []);
 
-  const startPause = () => {
-    isPausedRef.current = true;
-    setIsPausedUI(true);
-    setCountdown(PAUSE_MS / 1000);
+  // ✨ SHOW POPUP ONLY
+  const handleScan = (data: string) => {
+    if (isPausedRef.current) return;
 
-    if (countdownIntRef.current) clearInterval(countdownIntRef.current);
-    countdownIntRef.current = setInterval(() => {
-      setCountdown((c) => {
-        if (c <= 1) {
-          if (countdownIntRef.current) clearInterval(countdownIntRef.current);
-          return 0;
-        }
-        return c - 1;
-      });
-    }, 1000);
+    const id = data.trim();
+    if (!id) return;
 
-    if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
-    pauseTimerRef.current = setTimeout(() => {
-      isPausedRef.current = false;
-      setIsPausedUI(false);
-      setScannedData(null);
-    }, PAUSE_MS);
+    console.log("Scanned QR code value:", id);
+
+    setCurrentScanData(id);       // TEMP ONLY
+    setShowConfirmation(true);    // OPEN POPUP
+    isPausedRef.current = true;   // WAIT FOR USER ACTION
   };
 
-const handleScan = (data: string) => {
-  if (isPausedRef.current) return;
-  
-  const id = data.trim();
-  if (!id) return;
-  
-  console.log("Scanned QR code value:", id);
-  setCurrentScanData(id);
-  setShowConfirmation(true);
-  isPausedRef.current = true;
-};
+  // ❌ Do NOT record last scanned here
+  const handleBarCodeScanned = ({ data }: { data: string }) => {
+    if (isPausedRef.current) return;
+    handleScan(data);
+  };
 
-const handleProceed = () => {
-  if (!currentScanData) return;
-  setShowConfirmation(false);
-  validateTransaction(currentScanData);
-  isPausedRef.current = false;
-};
+  // ✔️ ONLY record "Last scanned" when pressing PROCEED
+  const handleProceed = () => {
+    if (!currentScanData) return;
 
-const handleCancel = () => {
-  setShowConfirmation(false);
-  setCurrentScanData(null);
-  isPausedRef.current = false;
-};
+    setScannedData(currentScanData); // THIS IS NOW THE LAST SCANNED
+    setShowConfirmation(false);
+    validateTransaction(currentScanData);
+    isPausedRef.current = false;
+
+  };
+
+  const handleCancel = () => {
+    setShowConfirmation(false);
+    setCurrentScanData(null); // CLEAR TEMP DATA
+    isPausedRef.current = false; // allow scanning again
+  };
 
   const validateTransaction = async (qrData: string) => {
     const data = {
@@ -191,12 +176,9 @@ const handleCancel = () => {
 
     try {
       const response = await axios.post(`${baseUrl}/transaction/enter`, data, {
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         timeout: 10000,
       });
-      console.log("API response:", response.data);
 
       if (response.data.status === 0) {
         showErrorMessage("Scan Error", response.data.message);
@@ -210,53 +192,19 @@ const handleCancel = () => {
       }
     } catch (error: any) {
       console.error("API error:", error);
-
-      if (
-        error.code === "ERR_NETWORK" ||
-        error.message?.includes("Network Error")
-      ) {
-        showErrorMessage(
-          "Connection Error",
-          "Cannot connect to API server. Please check the API Base URL in login settings."
-        );
-      } else if (error.response?.status === 404) {
-        showErrorMessage(
-          "API Error",
-          "Endpoint not found. Please verify the API Base URL."
-        );
-      } else if (error.response?.status >= 500) {
-        showErrorMessage(
-          "Server Error",
-          "The API server is experiencing issues."
-        );
-      } else {
-        showErrorMessage(
-          "Scan Error",
-          error.response?.data?.message ||
-            "Failed to process scan. Please try again."
-        );
-      }
+      showErrorMessage(
+        "Scan Error",
+        error.response?.data?.message ?? "Failed to process scan."
+      );
     }
   };
 
-  const handleBarCodeScanned = ({ data }: { data: string }) => {
-    if (isPausedRef.current) return;
-
-    setScannedData(data);
-    handleScan(data);
-  };
-
-  const toggleCameraFacing = () => {
+  const toggleCameraFacing = () =>
     setFacing((current) => (current === "back" ? "front" : "back"));
-  };
 
-  const handleBackPress = () => {
-    router.back();
-  };
+  const handleBackPress = () => router.back();
 
-  if (!permission) {
-    return <View />;
-  }
+  if (!permission) return <View />;
 
   if (!permission.granted) {
     return (
@@ -264,269 +212,350 @@ const handleCancel = () => {
         colors={["#ff9a9e", "#8e44ad", "#fbc531"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 20,
-        }}
+        style={styles.gradientFull}
       >
-        <Text className="text-white text-lg mb-4 text-center">
+        <Text style={styles.permissionText}>
           We need your permission to use the camera for QR code scanning
         </Text>
-        <TouchableOpacity
-          className="bg-blue-600 px-6 py-3 rounded-lg"
-          onPress={requestPermission}
-        >
-          <Text className="text-white text-base">Grant Camera Permission</Text>
+
+        <TouchableOpacity style={styles.permissionButton} onPress={requestPermission}>
+          <Text style={styles.permissionButtonText}>Grant Camera Permission</Text>
         </TouchableOpacity>
       </LinearGradient>
     );
   }
+
+  const cameraSize = Math.min(width * 0.85, 360);
+  const topInset = Platform.OS === "android" ? StatusBar.currentHeight ?? 0 : 0;
 
   return (
     <LinearGradient
       colors={["#ff9a9e", "#8e44ad", "#fbc531"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      style={{ flex: 1 }}
+      style={styles.gradientFull}
     >
-      <View className="flex-1 justify-start items-center mt-10 p-8">
-        <Image
-          source={require("@/assets/images/gfl-logo.png")}
-          style={{ width: 200, height: 180, marginBottom: 10 }}
-          resizeMode="contain"
-        />
-
-        {scannedData && !isPausedUI && (
-          <Text className="text-white text-lg text-center font-medium mb-5">
-            Last scanned: {scannedData}
-          </Text>
-        )}
-         <Text className="text-white text-lg font-medium mb-1">
-            Operator Incharge
-          </Text>
-          <Text className="text-white text-3xl font-bold mb-5">
-            {user?.fullName}
-          </Text>
-          <View className="flex-col gap-3 mb-5">
-            <View className="bg-white/25 px-4 py-2 rounded-full">
-              <Text className="text-white text-sm font-bold">
-                Station: {stationName}
-              </Text>
-            </View>
-            {
-              stationName === "FOOD" ? <></> :
-            <View className="bg-white/25 px-4 py-2 rounded-full">
-              <Text className="text-white text-sm font-bold text-center">
-                Price: {stationPrice}
-              </Text>
-            </View>
-            }
-            {stationName?.toUpperCase() === "FOOD" && (
-              <View className="bg-white/25 px-4 py-2 rounded-full">
-                <Text className="text-white text-sm font-bold text-center">{foodName}</Text>
-              </View>
-            )}
-            </View>
-
-        <Animated.View style={{ opacity: fade, transform: [{ scale: pulse }] }}>
-          <Text className="text-white text-2xl font-semibold tracking-wider text-center">
-            {isPausedUI
-              ? `Processing… ${countdown || ""}`
-              : `Scan QR Code${dots}`}
-          </Text>
-        </Animated.View>
-
-        <View style={styles.cameraContainer}>
-          {!isPausedUI ? (
-            <CameraView
-              style={styles.camera}
-              facing={facing}
-              onBarcodeScanned={
-                isPausedRef.current ? undefined : handleBarCodeScanned
-              }
-              barcodeScannerSettings={{
-                barcodeTypes: ["qr"],
-              }}
-            >
-              <View style={styles.overlay}>
-                <View style={styles.scanFrame} />
-                <TouchableOpacity
-                  style={styles.flipButton}
-                  onPress={toggleCameraFacing}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.flipButtonText}>🔄</Text>
-                </TouchableOpacity>
-              </View>
-            </CameraView>
-          ) : (
-            <View style={styles.pausedOverlay}>
-              <Text className="text-white text-lg font-semibold text-center">
-                Processing scanned data...
-              </Text>
-              <Text className="text-white text-sm mt-2">
-                Resuming in {countdown} seconds
-              </Text>
-            </View>
-          )}
-        </View>
-
-              <TouchableOpacity
-        style={styles.backButton}
+      {/* 🔙 Fixed Back Button */}
+      <TouchableOpacity
+        style={[styles.backButton, { top: topInset + 12 }]}
         onPress={handleBackPress}
-        activeOpacity={0.7}
       >
         <Text style={styles.backButtonText}>← Back</Text>
       </TouchableOpacity>
 
-      </View>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.scrollContent}
+        scrollEnabled={!showConfirmation}
+        bounces={false}
+      >
+        <View style={styles.mainContainer}>
+          <Image
+            source={require("@/assets/images/gfl-logo.png")}
+            style={{ width: 200, height: 160, marginBottom: 10 }}
+            resizeMode="contain"
+          />
 
+          {/* LAST SCANNED */}
+          {scannedData && !isPausedUI && (
+            <Text style={styles.lastScannedText}>
+              Last scanned: {scannedData}
+            </Text>
+          )}
 
-      <Modal
-  animationType="fade"
-  transparent={true}
-  visible={showConfirmation}
-  onRequestClose={handleCancel}
->
-  <View style={styles.modalOverlay}>
-    <View style={styles.modalContent}>
-      <Text style={styles.modalTitle}>Confirm Transaction</Text>
-      <Text style={styles.modalText}>
-        Proceed with scanning {currentScanData}?
-      </Text>
-      <View style={styles.buttonContainer}>
-        <TouchableOpacity
-          style={[styles.button, styles.cancelButton]}
-          onPress={handleCancel}
-        >
-          <Text style={styles.buttonText}>Cancel</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.button, styles.proceedButton]}
-          onPress={handleProceed}
-        >
-          <Text style={styles.buttonText}>Proceed</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  </View>
-</Modal>
+          <Text style={styles.labelText}>Operator Incharge</Text>
+          <Text style={styles.operatorName}>{user?.fullName}</Text>
+
+          <View style={styles.infoBadgesContainer}>
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>Station: {stationName}</Text>
+            </View>
+
+            {stationName !== "FOOD" && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>Price: {stationPrice}</Text>
+              </View>
+            )}
+
+            {stationName?.toUpperCase() === "FOOD" && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{foodName}</Text>
+              </View>
+            )}
+          </View>
+
+          <Animated.View style={{ opacity: fade, transform: [{ scale: pulse }] }}>
+            <Text style={styles.scanText}>
+              {isPausedUI ? `Processing… ${countdown}` : `Scan QR Code${dots}`}
+            </Text>
+          </Animated.View>
+
+          {/* CAMERA */}
+          <View style={[styles.cameraContainer, { width: cameraSize, height: cameraSize }]}>
+            {!isPausedUI ? (
+              <CameraView
+                style={styles.camera}
+                facing={facing}
+                onBarcodeScanned={
+                  isPausedRef.current ? undefined : handleBarCodeScanned
+                }
+                barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+              >
+                <View style={styles.overlay}>
+                  <View style={styles.scanFrame} />
+
+                  <TouchableOpacity
+                    style={styles.flipButton}
+                    onPress={toggleCameraFacing}
+                  >
+                    <Text style={styles.flipButtonText}>🔄</Text>
+                  </TouchableOpacity>
+                </View>
+              </CameraView>
+            ) : (
+              <View style={styles.pausedOverlay}>
+                <Text style={styles.pausedTitle}>Processing scanned data...</Text>
+                <Text style={styles.pausedSubtitle}>
+                  Resuming in {countdown} seconds
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </ScrollView>
+
+      {/* MODAL: Confirm */}
+      <Modal animationType="fade" transparent visible={showConfirmation}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Confirm Transaction</Text>
+
+            <Text style={styles.modalText}>
+              Proceed with scanning {currentScanData}?
+            </Text>
+
+            <View style={styles.buttonContainer}>
+              <TouchableOpacity
+                style={[styles.button, styles.cancelButton]}
+                onPress={handleCancel}
+              >
+                <Text style={styles.buttonText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.button, styles.proceedButton]}
+                onPress={handleProceed}
+              >
+                <Text style={styles.buttonText}>Proceed</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  cameraContainer: {
-    width: 300,
-    height: 300,
-    borderRadius: 20,
-    overflow: "hidden",
-    marginVertical: 20,
-    backgroundColor: "#000",
+  gradientFull: { flex: 1 },
+
+  scrollContent: {
+    flexGrow: 1,
+    alignItems: "center",
+    paddingBottom: 40,
+    paddingTop: 60,
   },
-  camera: {
-    flex: 1,
-  },
-  overlay: {
-    flex: 1,
-    backgroundColor: "transparent",
-    justifyContent: "center",
+
+
+  mainContainer: {
+    width: "100%",
     alignItems: "center",
   },
 
+ permissionText: {
+  color: "#fff",
+  fontSize: 16,
+  marginBottom: 16,
+  textAlign: "center",
+  paddingHorizontal: 24,
+},
+
+permissionButton: {
+  backgroundColor: "#2563eb",
+  paddingHorizontal: 24,
+  paddingVertical: 12,
+  borderRadius: 12,
+  marginTop: 10,
+},
+
+permissionButtonText: {
+  color: "#fff",
+  fontSize: 15,
+  fontWeight: "500",
+  textAlign: "center",
+},
+
+  lastScannedText: {
+    color: "#fff",
+    marginBottom: 8,
+  },
+
+  labelText: {
+    color: "#fff",
+    fontWeight: "500",
+  },
+
+  operatorName: {
+    color: "#fff",
+    fontWeight: "bold",
+    fontSize: 22,
+    marginBottom: 10,
+  },
+
+  infoBadgesContainer: {
+    marginVertical: 10,
+    gap: 8,
+    width: "100%",
+    alignItems: "center",
+  },
+
+  badge: {
+    backgroundColor: "rgba(255,255,255,0.25)",
+    padding: 10,
+    borderRadius: 50,
+    minWidth: "60%",
+  },
+
+  badgeText: {
+    color: "#fff",
+    fontWeight: "700",
+    textAlign: "center",
+  },
+
+  scanText: {
+    color: "#fff",
+    fontSize: 18,
+    fontWeight: "600",
+    marginBottom: 12,
+  },
+
+  cameraContainer: {
+    marginTop: 10,
+    borderRadius: 20,
+    overflow: "hidden",
+    backgroundColor: "#000",
+  },
+
+  camera: { flex: 1 },
+
+  overlay: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
   scanFrame: {
-    width: 250,
-    height: 250,
+    width: "70%",
+    height: "70%",
     borderWidth: 2,
     borderColor: "#fff",
     borderRadius: 10,
-    backgroundColor: "transparent",
   },
+
   pausedOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.8)",
     justifyContent: "center",
     alignItems: "center",
-    padding: 20,
+    backgroundColor: "rgba(0,0,0,0.7)",
   },
+
+  pausedTitle: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "600",
+  },
+
+  pausedSubtitle: {
+    color: "#ccc",
+    marginTop: 5,
+  },
+
   flipButton: {
     position: "absolute",
     bottom: 20,
     right: 20,
-    backgroundColor: "rgba(255, 255, 255, 0.3)",
-    borderRadius: 30,
     width: 50,
     height: 50,
+    borderRadius: 30,
+    backgroundColor: "rgba(255,255,255,0.3)",
     justifyContent: "center",
     alignItems: "center",
   },
-  flipButtonText: {
-    fontSize: 24,
-  },
+
+  flipButtonText: { fontSize: 24 },
+
+  /* ⬅️ BETTER FIXED BACK BUTTON */
   backButton: {
-    backgroundColor: "rgba(205, 4, 4, 0.5)",
-    marginTop:10,
-    paddingHorizontal: 20,
-    paddingVertical: 20,
-    borderRadius: 20,
-    zIndex: 10,
+    position: "absolute",
+    left: 16,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 50,
+    zIndex: 20,
   },
+
   backButtonText: {
     color: "#fff",
     fontSize: 16,
     fontWeight: "600",
   },
 
-  // 5. Add these styles to your StyleSheet
-modalOverlay: {
-  flex: 1,
-  backgroundColor: 'rgba(0, 0, 0, 0.5)',
-  justifyContent: 'center',
-  alignItems: 'center',
-  padding: 20,
-},
-modalContent: {
-  width: '80%',
-  backgroundColor: 'white',
-  borderRadius: 10,
-  padding: 20,
-  alignItems: 'center',
-  elevation: 5,
-},
-modalTitle: {
-  fontSize: 18,
-  fontWeight: 'bold',
-  marginBottom: 10,
-  color: '#333',
-},
-modalText: {
-  fontSize: 16,
-  marginBottom: 20,
-  textAlign: 'center',
-  color: '#555',
-},
-buttonContainer: {
-  flexDirection: 'row',
-  justifyContent: 'space-between',
-  width: '100%',
-},
-button: {
-  flex: 1,
-  padding: 12,
-  borderRadius: 5,
-  alignItems: 'center',
-  marginHorizontal: 5,
-},
-cancelButton: {
-  backgroundColor: '#e74c3c',
-},
-proceedButton: {
-  backgroundColor: '#2ecc71',
-},
-buttonText: {
-  color: 'white',
-  fontWeight: 'bold',
-},
+  modalOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.5)",
+    padding: 20,
+  },
+
+  modalContent: {
+    width: "90%",
+    maxWidth: 400,
+    backgroundColor: "#fff",
+    padding: 20,
+    borderRadius: 10,
+  },
+
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    marginBottom: 10,
+  },
+
+  modalText: {
+    fontSize: 16,
+    marginBottom: 20,
+    textAlign: "center",
+  },
+
+  buttonContainer: {
+    flexDirection: "row",
+    gap: 10,
+  },
+
+  button: {
+    flex: 1,
+    padding: 12,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+
+  cancelButton: { backgroundColor: "#e74c3c" },
+  proceedButton: { backgroundColor: "#2ecc71" },
+
+  buttonText: {
+    color: "#fff",
+    fontWeight: "bold",
+  },
 });

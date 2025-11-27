@@ -336,7 +336,7 @@ export default function Login() {
             />
 
             <Text className="text-gray-100 text-center text-lg mb-6">
-              Please sign in to continue
+              Please sign in to continue!
             </Text>
 
             {/* Username */}
