@@ -19,6 +19,7 @@ import {
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   useWindowDimensions,
   View,
@@ -38,9 +39,15 @@ export default function ScannerScreen() {
   const [foodId, setFoodId] = useState<string>();
   const [stationPrice, setStationPrice] = useState<string>();
   const [baseUrl, setBaseUrl] = useState<string>();
+  const [currentBalance, setCurrentBalance] = useState<number | null>(null);
 
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [currentScanData, setCurrentScanData] = useState<string | null>(null); // TEMP SCAN VALUE
+
+  // 👇 NEW: number of people to cover with this card
+  const [peopleCount, setPeopleCount] = useState<number>(1);
+  const [showPeopleModal, setShowPeopleModal] = useState(false);
+  const [customPeopleInput, setCustomPeopleInput] = useState<string>("");
 
   const { user } = useAuth();
   const router = useRouter();
@@ -56,7 +63,6 @@ export default function ScannerScreen() {
   const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownIntRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isPausedRef = useRef(false);
-
 
   const fetchBaseUrl = async () => {
     try {
@@ -84,6 +90,83 @@ export default function ScannerScreen() {
       console.error("Error loading station:", error);
     }
   };
+
+ const checkBalanceTransaction = async (qrData: string): Promise<number | null> => {
+  const data = {
+    cardUid: qrData,
+  };
+
+  try {
+    const response = await axios.post(
+      `${baseUrl}/report/check-balance-card`,
+      data,
+      {
+        headers: {
+          "Content-Type": "application/json",
+        },
+        timeout: 10000,
+      }
+    );
+
+    if (response.data.status === 0) {
+      showErrorMessage("Scan Error", response.data.message, 5000);
+      return null;
+    }
+
+    if (response.data.status === 1) {
+      const rawBalance = response.data.responseData[0].balance;
+      const balanceNum =
+        typeof rawBalance === "number"
+          ? rawBalance
+          : parseFloat(String(rawBalance));
+
+      if (isNaN(balanceNum)) {
+        showErrorMessage(
+          "Balance Error",
+          "Unable to read card balance. Please contact support."
+        );
+        return null;
+      }
+
+      setCurrentBalance(balanceNum);
+      return balanceNum;
+    }
+
+    return null;
+  } catch (error: any) {
+    console.error("API error:", error);
+
+    if (
+      error.code === "ERR_NETWORK" ||
+      error.message?.includes("Network Error")
+    ) {
+      showErrorMessage(
+        "Connection Error",
+        "Cannot connect to API server. Please check the API Base URL in login settings."
+      );
+    } else if (error.response?.status === 404) {
+      showErrorMessage(
+        "API Error",
+        "Endpoint not found. Please verify the API Base URL."
+      );
+    } else if (error.response?.status >= 500) {
+      showErrorMessage(
+        "Server Error",
+        "The API server is experiencing issues."
+      );
+    } else {
+      showErrorMessage(
+        "Scan Error",
+        error.response?.data?.message ||
+          "Failed to process scan. Please try again."
+      );
+    }
+
+    return null;
+  }
+};
+
+
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -140,6 +223,8 @@ export default function ScannerScreen() {
     console.log("Scanned QR code value:", id);
 
     setCurrentScanData(id);       // TEMP ONLY
+    setPeopleCount(1);           // reset to default 1 person per scan
+    setCustomPeopleInput("");
     setShowConfirmation(true);    // OPEN POPUP
     isPausedRef.current = true;   // WAIT FOR USER ACTION
   };
@@ -150,21 +235,73 @@ export default function ScannerScreen() {
     handleScan(data);
   };
 
-  // ✔️ ONLY record "Last scanned" when pressing PROCEED
-  const handleProceed = () => {
-    if (!currentScanData) return;
+const handleProceed = async () => {
+  if (!currentScanData) return;
 
-    setScannedData(currentScanData); // THIS IS NOW THE LAST SCANNED
-    setShowConfirmation(false);
-    validateTransaction(currentScanData);
+  // Close confirmation first (UI)
+  setShowConfirmation(false);
+
+  // 1. Get latest balance
+  const balance = await checkBalanceTransaction(currentScanData);
+  console.log("Current User Balance from API:", balance);
+
+  // If we couldn't read the balance, stop here
+  if (balance === null || isNaN(balance)) {
     isPausedRef.current = false;
+    setPeopleCount(1);
+    setCustomPeopleInput("");
+    return;
+  }
 
-  };
+  // 2. Parse station price (per person)
+  const pricePerPerson = stationPrice
+    ? parseFloat(String(stationPrice))
+    : 0;
+
+  // If price is not valid (e.g. FOOD station has no price), skip the pre-check
+  const count = Math.max(1, peopleCount || 1);
+
+  if (pricePerPerson > 0) {
+    const totalNeeded = pricePerPerson * count;
+
+    if (balance < totalNeeded) {
+      // Not enough for all selected people – DON'T start the transactions
+      showErrorMessage(
+        "Insufficient Balance",
+        `Card balance (${balance}) is not enough for ${count} ${
+          count > 1 ? "people" : "person"
+        }.`
+      );
+
+      isPausedRef.current = false;
+      setPeopleCount(1);
+      setCustomPeopleInput("");
+      return;
+    }
+  }
+
+  // 3. If we get here, we have enough balance (or no price to check) → proceed
+  try {
+    for (let i = 0; i < count; i++) {
+      await validateTransaction(currentScanData);
+    }
+
+    // Only mark as "last scanned" AFTER successful transactions
+    setScannedData(currentScanData);
+  } finally {
+    isPausedRef.current = false;
+    setPeopleCount(1);
+    setCustomPeopleInput("");
+  }
+};
+
 
   const handleCancel = () => {
     setShowConfirmation(false);
     setCurrentScanData(null); // CLEAR TEMP DATA
     isPausedRef.current = false; // allow scanning again
+    setPeopleCount(1);
+    setCustomPeopleInput("");
   };
 
   const validateTransaction = async (qrData: string) => {
@@ -218,7 +355,10 @@ export default function ScannerScreen() {
           We need your permission to use the camera for QR code scanning
         </Text>
 
-        <TouchableOpacity style={styles.permissionButton} onPress={requestPermission}>
+        <TouchableOpacity
+          style={styles.permissionButton}
+          onPress={requestPermission}
+        >
           <Text style={styles.permissionButtonText}>Grant Camera Permission</Text>
         </TouchableOpacity>
       </LinearGradient>
@@ -227,6 +367,22 @@ export default function ScannerScreen() {
 
   const cameraSize = Math.min(width * 0.85, 360);
   const topInset = Platform.OS === "android" ? StatusBar.currentHeight ?? 0 : 0;
+
+  // Helpers for people modal
+  const applyQuickPeople = (count: number) => {
+    setPeopleCount(count);
+    setShowPeopleModal(false);
+  };
+
+  const applyCustomPeople = () => {
+    const parsed = parseInt(customPeopleInput, 10);
+    if (isNaN(parsed) || parsed <= 0) {
+      showErrorMessage("Invalid number", "Please enter a valid number of people.");
+      return;
+    }
+    setPeopleCount(parsed);
+    setShowPeopleModal(false);
+  };
 
   return (
     <LinearGradient
@@ -284,14 +440,21 @@ export default function ScannerScreen() {
             )}
           </View>
 
-          <Animated.View style={{ opacity: fade, transform: [{ scale: pulse }] }}>
+          <Animated.View
+            style={{ opacity: fade, transform: [{ scale: pulse }] }}
+          >
             <Text style={styles.scanText}>
               {isPausedUI ? `Processing… ${countdown}` : `Scan QR Code${dots}`}
             </Text>
           </Animated.View>
 
           {/* CAMERA */}
-          <View style={[styles.cameraContainer, { width: cameraSize, height: cameraSize }]}>
+          <View
+            style={[
+              styles.cameraContainer,
+              { width: cameraSize, height: cameraSize },
+            ]}
+          >
             {!isPausedUI ? (
               <CameraView
                 style={styles.camera}
@@ -328,6 +491,21 @@ export default function ScannerScreen() {
       <Modal animationType="fade" transparent visible={showConfirmation}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
+            {/* NEW: Custom Input entry point */}
+            <TouchableOpacity
+              style={styles.customInputButton}
+              onPress={() => setShowPeopleModal(true)}
+            >
+              <Text style={styles.customInputButtonText}>
+                Custom Input (People)
+              </Text>
+            </TouchableOpacity>
+
+            {/* Show current people count */}
+            <Text style={styles.currentPeopleText}>
+              Current count: {peopleCount} person{peopleCount > 1 ? "s" : ""}
+            </Text>
+
             <Text style={styles.modalTitle}>Confirm Transaction</Text>
 
             <Text style={styles.modalText}>
@@ -352,6 +530,67 @@ export default function ScannerScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* MODAL: People Count Selector */}
+      <Modal animationType="fade" transparent visible={showPeopleModal}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.peopleModalContent}>
+            <Text style={styles.modalTitle}>How many people?</Text>
+
+            <Text style={styles.peopleHintText}>
+              Choose quick amount or enter a custom number.
+            </Text>
+
+            <View style={styles.quickButtonsRow}>
+              {[2, 3, 4, 5].map((n) => (
+                <TouchableOpacity
+                  key={n}
+                  style={[
+                    styles.quickButton,
+                    peopleCount === n && styles.quickButtonActive,
+                  ]}
+                  onPress={() => applyQuickPeople(n)}
+                >
+                  <Text
+                    style={[
+                      styles.quickButtonText,
+                      peopleCount === n && styles.quickButtonTextActive,
+                    ]}
+                  >
+                    {n}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.peopleHintText}>Or enter custom:</Text>
+
+            <TextInput
+              style={styles.customInputField}
+              keyboardType="numeric"
+              value={customPeopleInput}
+              onChangeText={setCustomPeopleInput}
+              placeholder="e.g. 6"
+              placeholderTextColor="#999"
+            />
+
+            <View style={styles.peopleButtonsRow}>
+              <TouchableOpacity
+                style={[styles.button, styles.cancelButton]}
+                onPress={() => setShowPeopleModal(false)}
+              >
+                <Text style={styles.buttonText}>Close</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.button, styles.proceedButton]}
+                onPress={applyCustomPeople}
+              >
+                <Text style={styles.buttonText}>Apply</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </LinearGradient>
   );
 }
@@ -366,34 +605,33 @@ const styles = StyleSheet.create({
     paddingTop: 60,
   },
 
-
   mainContainer: {
     width: "100%",
     alignItems: "center",
   },
 
- permissionText: {
-  color: "#fff",
-  fontSize: 16,
-  marginBottom: 16,
-  textAlign: "center",
-  paddingHorizontal: 24,
-},
+  permissionText: {
+    color: "#fff",
+    fontSize: 16,
+    marginBottom: 16,
+    textAlign: "center",
+    paddingHorizontal: 24,
+  },
 
-permissionButton: {
-  backgroundColor: "#2563eb",
-  paddingHorizontal: 24,
-  paddingVertical: 12,
-  borderRadius: 12,
-  marginTop: 10,
-},
+  permissionButton: {
+    backgroundColor: "#2563eb",
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 12,
+    marginTop: 10,
+  },
 
-permissionButtonText: {
-  color: "#fff",
-  fontSize: 15,
-  fontWeight: "500",
-  textAlign: "center",
-},
+  permissionButtonText: {
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "500",
+    textAlign: "center",
+  },
 
   lastScannedText: {
     color: "#fff",
@@ -494,7 +732,6 @@ permissionButtonText: {
 
   flipButtonText: { fontSize: 24 },
 
-  /* ⬅️ BETTER FIXED BACK BUTTON */
   backButton: {
     position: "absolute",
     left: 16,
@@ -531,6 +768,7 @@ permissionButtonText: {
     fontSize: 18,
     fontWeight: "bold",
     marginBottom: 10,
+    textAlign: "center",
   },
 
   modalText: {
@@ -557,5 +795,91 @@ permissionButtonText: {
   buttonText: {
     color: "#fff",
     fontWeight: "bold",
+  },
+
+  // 🔹 Custom Input Button on top of confirmation modal
+  customInputButton: {
+    alignSelf: "flex-end",
+    marginBottom: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+    backgroundColor: "#f1f5f9",
+  },
+  customInputButtonText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#2563eb",
+  },
+
+  currentPeopleText: {
+    fontSize: 14,
+    textAlign: "center",
+    marginBottom: 8,
+    color: "#555",
+  },
+
+  // 🔹 People count modal
+  peopleModalContent: {
+    width: "90%",
+    maxWidth: 400,
+    backgroundColor: "#fff",
+    padding: 20,
+    borderRadius: 10,
+  },
+
+  peopleHintText: {
+    fontSize: 13,
+    textAlign: "center",
+    color: "#666",
+    marginBottom: 8,
+  },
+
+  quickButtonsRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+
+  quickButton: {
+    flex: 1,
+    marginHorizontal: 4,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#ccc",
+    alignItems: "center",
+  },
+
+  quickButtonActive: {
+    backgroundColor: "#2563eb",
+    borderColor: "#2563eb",
+  },
+
+  quickButtonText: {
+    fontSize: 14,
+    color: "#333",
+    fontWeight: "500",
+  },
+
+  quickButtonTextActive: {
+    color: "#fff",
+  },
+
+  customInputField: {
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
+    marginBottom: 12,
+    color: "#222",
+  },
+
+  peopleButtonsRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 4,
   },
 });

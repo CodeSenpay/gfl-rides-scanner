@@ -160,7 +160,6 @@ export default function BalanceScannerScreen() {
           timeout: 10000,
         }
       );
-
       if (response.data.status === 0) {
         showErrorMessage("Scan Error", response.data.message, 5000);
       }
