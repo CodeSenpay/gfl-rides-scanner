@@ -101,7 +101,7 @@ export default function Dashboard() {
 
   return (
     <LinearGradient
-      colors={["#ff9a9e", "#8e44ad", "#fbc531"]}
+      colors={["#ff9a9e", "#8e44ad", "#85f9ffff"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
@@ -109,7 +109,7 @@ export default function Dashboard() {
       <View className="flex-1 justify-center items-center p-8 gap-4">
         {/* Logo */}
         <Image
-          source={require("@/assets/images/gfl-logo.png")}
+          source={require("@/assets/images/logo.png")}
           style={{ width: 200, height: 180, marginBottom: 50 }}
           resizeMode="contain"
         />

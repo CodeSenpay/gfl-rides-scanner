@@ -263,7 +263,7 @@ export default function ExitScannerScreen() {
   if (!permission.granted) {
     return (
       <LinearGradient
-        colors={["#ff9a9e", "#8e44ad", "#fbc531"]}
+        colors={["#ff9a9e", "#8e44ad", "#85f9ffff"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={{
@@ -288,7 +288,7 @@ export default function ExitScannerScreen() {
 
   return (
     <LinearGradient
-      colors={["#ff9a9e", "#8e44ad", "#fbc531"]}
+      colors={["#ff9a9e", "#8e44ad", "#85f9ffff"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
@@ -313,7 +313,7 @@ export default function ExitScannerScreen() {
       </TouchableOpacity>
       <View className="flex-1 justify-center items-center p-8">
         <Image
-          source={require("@/assets/images/gfl-logo.png")}
+          source={require("@/assets/images/logo.png")}
           style={{ width: 200, height: 180, marginBottom: 40 }}
           resizeMode="contain"
         />

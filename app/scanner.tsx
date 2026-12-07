@@ -8,7 +8,13 @@ import axios from "axios";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Animated,
   Easing,
@@ -27,9 +33,6 @@ import {
 
 export default function ScannerScreen() {
   const [dots, setDots] = useState("");
-  const [isPausedUI, setIsPausedUI] = useState(false);
-  const [countdown, setCountdown] = useState(0);
-
   const [scannedData, setScannedData] = useState<string | null>(null); // LAST SCANNED
   const [facing, setFacing] = useState<"front" | "back">("front");
 
@@ -44,7 +47,7 @@ export default function ScannerScreen() {
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [currentScanData, setCurrentScanData] = useState<string | null>(null); // TEMP SCAN VALUE
 
-  // 👇 NEW: number of people to cover with this card
+  // number of people to cover with this card
   const [peopleCount, setPeopleCount] = useState<number>(1);
   const [showPeopleModal, setShowPeopleModal] = useState(false);
   const [customPeopleInput, setCustomPeopleInput] = useState<string>("");
@@ -52,134 +55,208 @@ export default function ScannerScreen() {
   const { user } = useAuth();
   const router = useRouter();
 
-  const { width, height } = useWindowDimensions();
-  const isSmallDevice = width < 340 || height < 640;
+  const { width } = useWindowDimensions();
 
   const [permission, requestPermission] = useCameraPermissions();
 
   const pulse = useRef(new Animated.Value(1)).current;
   const fade = useRef(new Animated.Value(0)).current;
 
-  const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const countdownIntRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // useRef flag to block scanning when modal is open
   const isPausedRef = useRef(false);
 
-  const fetchBaseUrl = async () => {
+  // ───────────────────────── helpers / API ─────────────────────────
+
+  const fetchBaseUrl = useCallback(async () => {
     try {
-      const baseUrl = await apiUrlService.getBaseUrl();
-      setBaseUrl(baseUrl);
+      const url = await apiUrlService.getBaseUrl();
+      setBaseUrl(url);
+      if (__DEV__) {
+        console.log("Base URL:", url);
+      }
     } catch (error) {
       console.error("Error loading base URL:", error);
+      showErrorMessage(
+        "Config Error",
+        "Failed to load API base URL. Please check settings."
+      );
     }
-  };
+  }, []);
 
-  const fetchStation = async () => {
+  const fetchStation = useCallback(async () => {
     try {
-      const savedStation = await apiUrlService.getStation();
-      const savedStationName = await apiUrlService.getStationName();
-      const savedFoodName = await apiUrlService.getFoodName();
-      const savedFood = await apiUrlService.getFood();
-      const savedStationPrice = await apiUrlService.getStationPrice();
+      const [
+        savedStation,
+        savedStationName,
+        savedFoodName,
+        savedFood,
+        savedStationPrice,
+      ] = await Promise.all([
+        apiUrlService.getStation(),
+        apiUrlService.getStationName(),
+        apiUrlService.getFoodName(),
+        apiUrlService.getFood(),
+        apiUrlService.getStationPrice(),
+      ]);
 
       setStationPrice(savedStationPrice);
       setStationName(savedStationName);
       setSavedStation(savedStation);
       setFoodName(savedFoodName);
       setFoodId(savedFood);
+
+      if (__DEV__) {
+        console.log("Station:", savedStation, savedStationName);
+      }
     } catch (error) {
       console.error("Error loading station:", error);
     }
-  };
+  }, []);
 
- const checkBalanceTransaction = async (qrData: string): Promise<number | null> => {
-  const data = {
-    cardUid: qrData,
-  };
-
-  try {
-    const response = await axios.post(
-      `${baseUrl}/report/check-balance-card`,
-      data,
-      {
-        headers: {
-          "Content-Type": "application/json",
-        },
-        timeout: 10000,
-      }
-    );
-
-    if (response.data.status === 0) {
-      showErrorMessage("Scan Error", response.data.message, 5000);
-      return null;
-    }
-
-    if (response.data.status === 1) {
-      const rawBalance = response.data.responseData[0].balance;
-      const balanceNum =
-        typeof rawBalance === "number"
-          ? rawBalance
-          : parseFloat(String(rawBalance));
-
-      if (isNaN(balanceNum)) {
+  const checkBalanceTransaction = useCallback(
+    async (qrData: string): Promise<number | null> => {
+      if (!baseUrl) {
         showErrorMessage(
-          "Balance Error",
-          "Unable to read card balance. Please contact support."
+          "Configuration Error",
+          "API Base URL not set. Please check login settings."
         );
         return null;
       }
 
-      setCurrentBalance(balanceNum);
-      return balanceNum;
-    }
+      try {
+        const response = await axios.post(
+          `${baseUrl}/report/check-balance-card`,
+          { cardUid: qrData },
+          {
+            headers: {
+              "Content-Type": "application/json",
+            },
+            timeout: 10000,
+          }
+        );
 
-    return null;
-  } catch (error: any) {
-    console.error("API error:", error);
+        if (response.data.status === 0) {
+          showErrorMessage("Scan Error", response.data.message, 5000);
+          return null;
+        }
 
-    if (
-      error.code === "ERR_NETWORK" ||
-      error.message?.includes("Network Error")
-    ) {
-      showErrorMessage(
-        "Connection Error",
-        "Cannot connect to API server. Please check the API Base URL in login settings."
-      );
-    } else if (error.response?.status === 404) {
-      showErrorMessage(
-        "API Error",
-        "Endpoint not found. Please verify the API Base URL."
-      );
-    } else if (error.response?.status >= 500) {
-      showErrorMessage(
-        "Server Error",
-        "The API server is experiencing issues."
-      );
-    } else {
-      showErrorMessage(
-        "Scan Error",
-        error.response?.data?.message ||
-          "Failed to process scan. Please try again."
-      );
-    }
+        if (response.data.status === 1) {
+          const rawBalance = response.data.responseData[0].balance;
+          const balanceNum =
+            typeof rawBalance === "number"
+              ? rawBalance
+              : parseFloat(String(rawBalance));
 
-    return null;
-  }
-};
+          if (isNaN(balanceNum)) {
+            showErrorMessage(
+              "Balance Error",
+              "Unable to read card balance. Please contact support."
+            );
+            return null;
+          }
 
+          setCurrentBalance(balanceNum);
+          return balanceNum;
+        }
 
+        return null;
+      } catch (error: any) {
+        console.error("API error:", error);
 
+        if (
+          error.code === "ERR_NETWORK" ||
+          error.message?.includes("Network Error")
+        ) {
+          showErrorMessage(
+            "Connection Error",
+            "Cannot connect to API server. Please check the API Base URL in login settings."
+          );
+        } else if (error.response?.status === 404) {
+          showErrorMessage(
+            "API Error",
+            "Endpoint not found. Please verify the API Base URL."
+          );
+        } else if (error.response?.status >= 500) {
+          showErrorMessage(
+            "Server Error",
+            "The API server is experiencing issues."
+          );
+        } else {
+          showErrorMessage(
+            "Scan Error",
+            error.response?.data?.message ||
+              "Failed to process scan. Please try again."
+          );
+        }
+
+        return null;
+      }
+    },
+    [baseUrl]
+  );
+
+  const validateTransaction = useCallback(
+    async (qrData: string) => {
+      if (!baseUrl) {
+        showErrorMessage(
+          "Configuration Error",
+          "API Base URL not set. Please check login settings."
+        );
+        return;
+      }
+
+      const data = {
+        cardUid: qrData,
+        operatorId: user?.accountCode || "unknown",
+        station:
+          stationName?.toUpperCase() === "FOOD" ? foodId : savedStation,
+      };
+
+      try {
+        const response = await axios.post(
+          `${baseUrl}/transaction/enter`,
+          data,
+          {
+            headers: { "Content-Type": "application/json" },
+            timeout: 10000,
+          }
+        );
+
+        if (response.data.status === 0) {
+          showErrorMessage("Scan Error", response.data.message);
+        } else if (response.data.status === 1) {
+          showSuccessMessage(
+            "Scan Success",
+            `balance: ${response.data.responseData.balance}`
+          );
+        }
+      } catch (error: any) {
+        console.error("API error:", error);
+        showErrorMessage(
+          "Scan Error",
+          error.response?.data?.message ?? "Failed to process scan."
+        );
+      }
+    },
+    [baseUrl, user?.accountCode, stationName, foodId, savedStation]
+  );
+
+  // ───────────────────────── effects ─────────────────────────
+
+  // Dots animation ("Scan QR Code...")
   useEffect(() => {
     const id = setInterval(() => {
-      setDots((p) => (p.length >= 3 ? "" : p + "."));
+      setDots((prev) => (prev.length >= 3 ? "" : prev + "."));
     }, 450);
     return () => clearInterval(id);
   }, []);
 
+  // Load base URL + station once, and start pulse animation
   useEffect(() => {
     fetchBaseUrl();
     fetchStation();
 
-    Animated.loop(
+    const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
           toValue: 1.05,
@@ -194,9 +271,16 @@ export default function ScannerScreen() {
           useNativeDriver: true,
         }),
       ])
-    ).start();
-  }, []);
+    );
 
+    loop.start();
+
+    return () => {
+      loop.stop();
+    };
+  }, [fetchBaseUrl, fetchStation, pulse]);
+
+  // Fade-in animation
   useEffect(() => {
     Animated.timing(fade, {
       toValue: 1,
@@ -204,142 +288,148 @@ export default function ScannerScreen() {
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, []);
+  }, [fade]);
 
-  useEffect(() => {
-    return () => {
-      if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
-      if (countdownIntRef.current) clearInterval(countdownIntRef.current);
-    };
-  }, []);
+  // ───────────────────────── handlers ─────────────────────────
 
-  // ✨ SHOW POPUP ONLY
-  const handleScan = (data: string) => {
+  const handleScan = useCallback((data: string) => {
     if (isPausedRef.current) return;
 
     const id = data.trim();
     if (!id) return;
 
-    console.log("Scanned QR code value:", id);
+    if (__DEV__) {
+      console.log("Scanned QR code value:", id);
+    }
 
-    setCurrentScanData(id);       // TEMP ONLY
-    setPeopleCount(1);           // reset to default 1 person per scan
+    setCurrentScanData(id); // TEMP ONLY
+    setPeopleCount(1); // reset to default 1 person per scan
     setCustomPeopleInput("");
-    setShowConfirmation(true);    // OPEN POPUP
-    isPausedRef.current = true;   // WAIT FOR USER ACTION
-  };
+    setShowConfirmation(true); // OPEN POPUP
+    isPausedRef.current = true; // WAIT FOR USER ACTION
+  }, []);
 
-  // ❌ Do NOT record last scanned here
-  const handleBarCodeScanned = ({ data }: { data: string }) => {
-    if (isPausedRef.current) return;
-    handleScan(data);
-  };
+  const handleBarCodeScanned = useCallback(
+    ({ data }: { data: string }) => {
+      if (isPausedRef.current) return;
+      handleScan(data);
+    },
+    [handleScan]
+  );
 
-const handleProceed = async () => {
-  if (!currentScanData) return;
+  const handleProceed = useCallback(async () => {
+    if (!currentScanData) return;
 
-  // Close confirmation first (UI)
-  setShowConfirmation(false);
+    // Close confirmation first (UI)
+    setShowConfirmation(false);
 
-  // 1. Get latest balance
-  const balance = await checkBalanceTransaction(currentScanData);
-  console.log("Current User Balance from API:", balance);
+    // 1. Get latest balance
+    const balance = await checkBalanceTransaction(currentScanData);
+    if (__DEV__) {
+      console.log("Current User Balance from API:", balance);
+    }
 
-  // If we couldn't read the balance, stop here
-  if (balance === null || isNaN(balance)) {
-    isPausedRef.current = false;
-    setPeopleCount(1);
-    setCustomPeopleInput("");
-    return;
-  }
-
-  // 2. Parse station price (per person)
-  const pricePerPerson = stationPrice
-    ? parseFloat(String(stationPrice))
-    : 0;
-
-  // If price is not valid (e.g. FOOD station has no price), skip the pre-check
-  const count = Math.max(1, peopleCount || 1);
-
-  if (pricePerPerson > 0) {
-    const totalNeeded = pricePerPerson * count;
-
-    if (balance < totalNeeded) {
-      // Not enough for all selected people – DON'T start the transactions
-      showErrorMessage(
-        "Insufficient Balance",
-        `Card balance (${balance}) is not enough for ${count} ${
-          count > 1 ? "people" : "person"
-        }.`
-      );
-
+    // If we couldn't read the balance, stop here
+    if (balance === null || isNaN(balance)) {
       isPausedRef.current = false;
       setPeopleCount(1);
       setCustomPeopleInput("");
       return;
     }
-  }
 
-  // 3. If we get here, we have enough balance (or no price to check) → proceed
-  try {
-    for (let i = 0; i < count; i++) {
-      await validateTransaction(currentScanData);
+    // 2. Parse station price (per person)
+    const pricePerPerson = stationPrice
+      ? parseFloat(String(stationPrice))
+      : 0;
+
+    const count = Math.max(1, peopleCount || 1);
+
+    // If price is valid, check if balance can cover all people
+    if (pricePerPerson > 0) {
+      const totalNeeded = pricePerPerson * count;
+
+      if (balance < totalNeeded) {
+        showErrorMessage(
+          "Insufficient Balance",
+          `Card balance (${balance}) is not enough for ${count} ${
+            count > 1 ? "people" : "person"
+          }.`
+        );
+
+        isPausedRef.current = false;
+        setPeopleCount(1);
+        setCustomPeopleInput("");
+        return;
+      }
     }
 
-    // Only mark as "last scanned" AFTER successful transactions
-    setScannedData(currentScanData);
-  } finally {
-    isPausedRef.current = false;
-    setPeopleCount(1);
-    setCustomPeopleInput("");
-  }
-};
+    // 3. If we get here, we have enough balance (or no price to check) → proceed
+    try {
+      for (let i = 0; i < count; i++) {
+        // sequential by design (do not change process)
+        await validateTransaction(currentScanData);
+      }
 
+      // Only mark as "last scanned" AFTER successful transactions
+      setScannedData(currentScanData);
+    } finally {
+      isPausedRef.current = false;
+      setPeopleCount(1);
+      setCustomPeopleInput("");
+    }
+  }, [
+    checkBalanceTransaction,
+    currentScanData,
+    peopleCount,
+    stationPrice,
+    validateTransaction,
+  ]);
 
-  const handleCancel = () => {
+  const handleCancel = useCallback(() => {
     setShowConfirmation(false);
     setCurrentScanData(null); // CLEAR TEMP DATA
     isPausedRef.current = false; // allow scanning again
     setPeopleCount(1);
     setCustomPeopleInput("");
-  };
+  }, []);
 
-  const validateTransaction = async (qrData: string) => {
-    const data = {
-      cardUid: qrData,
-      operatorId: user?.accountCode || "unknown",
-      station: stationName?.toUpperCase() === "FOOD" ? foodId : savedStation,
-    };
-
-    try {
-      const response = await axios.post(`${baseUrl}/transaction/enter`, data, {
-        headers: { "Content-Type": "application/json" },
-        timeout: 10000,
-      });
-
-      if (response.data.status === 0) {
-        showErrorMessage("Scan Error", response.data.message);
-      }
-
-      if (response.data.status === 1) {
-        showSuccessMessage(
-          "Scan Success",
-          `balance: ${response.data.responseData.balance}`
-        );
-      }
-    } catch (error: any) {
-      console.error("API error:", error);
-      showErrorMessage(
-        "Scan Error",
-        error.response?.data?.message ?? "Failed to process scan."
-      );
-    }
-  };
-
-  const toggleCameraFacing = () =>
+  const toggleCameraFacing = useCallback(() => {
     setFacing((current) => (current === "back" ? "front" : "back"));
+  }, []);
 
-  const handleBackPress = () => router.back();
+  const handleBackPress = useCallback(() => {
+    router.back();
+  }, [router]);
+
+  // Helpers for people modal
+  const applyQuickPeople = useCallback((count: number) => {
+    setPeopleCount(count);
+    setShowPeopleModal(false);
+  }, []);
+
+  const applyCustomPeople = useCallback(() => {
+    const parsed = parseInt(customPeopleInput, 10);
+    if (isNaN(parsed) || parsed <= 0) {
+      showErrorMessage(
+        "Invalid number",
+        "Please enter a valid number of people."
+      );
+      return;
+    }
+    setPeopleCount(parsed);
+    setShowPeopleModal(false);
+  }, [customPeopleInput]);
+
+  // ───────────────────────── layout memo ─────────────────────────
+
+  const cameraSize = useMemo(() => Math.min(width * 0.85, 360), [width]);
+
+  const topInset = useMemo(
+    () => (Platform.OS === "android" ? StatusBar.currentHeight ?? 0 : 0),
+    []
+  );
+
+  // ───────────────────────── permission handling ─────────────────────────
 
   if (!permission) return <View />;
 
@@ -359,34 +449,19 @@ const handleProceed = async () => {
           style={styles.permissionButton}
           onPress={requestPermission}
         >
-          <Text style={styles.permissionButtonText}>Grant Camera Permission</Text>
+          <Text style={styles.permissionButtonText}>
+            Grant Camera Permission
+          </Text>
         </TouchableOpacity>
       </LinearGradient>
     );
   }
 
-  const cameraSize = Math.min(width * 0.85, 360);
-  const topInset = Platform.OS === "android" ? StatusBar.currentHeight ?? 0 : 0;
-
-  // Helpers for people modal
-  const applyQuickPeople = (count: number) => {
-    setPeopleCount(count);
-    setShowPeopleModal(false);
-  };
-
-  const applyCustomPeople = () => {
-    const parsed = parseInt(customPeopleInput, 10);
-    if (isNaN(parsed) || parsed <= 0) {
-      showErrorMessage("Invalid number", "Please enter a valid number of people.");
-      return;
-    }
-    setPeopleCount(parsed);
-    setShowPeopleModal(false);
-  };
+  // ───────────────────────── render ─────────────────────────
 
   return (
     <LinearGradient
-      colors={["#ff9a9e", "#8e44ad", "#fbc531"]}
+      colors={["#ff9a9e", "#8e44ad", "#85f9ffff"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.gradientFull}
@@ -407,13 +482,13 @@ const handleProceed = async () => {
       >
         <View style={styles.mainContainer}>
           <Image
-            source={require("@/assets/images/gfl-logo.png")}
+            source={require("@/assets/images/logo.png")}
             style={{ width: 200, height: 160, marginBottom: 10 }}
             resizeMode="contain"
           />
 
           {/* LAST SCANNED */}
-          {scannedData && !isPausedUI && (
+          {scannedData && (
             <Text style={styles.lastScannedText}>
               Last scanned: {scannedData}
             </Text>
@@ -443,9 +518,7 @@ const handleProceed = async () => {
           <Animated.View
             style={{ opacity: fade, transform: [{ scale: pulse }] }}
           >
-            <Text style={styles.scanText}>
-              {isPausedUI ? `Processing… ${countdown}` : `Scan QR Code${dots}`}
-            </Text>
+            <Text style={styles.scanText}>{`Scan QR Code${dots}`}</Text>
           </Animated.View>
 
           {/* CAMERA */}
@@ -455,34 +528,25 @@ const handleProceed = async () => {
               { width: cameraSize, height: cameraSize },
             ]}
           >
-            {!isPausedUI ? (
-              <CameraView
-                style={styles.camera}
-                facing={facing}
-                onBarcodeScanned={
-                  isPausedRef.current ? undefined : handleBarCodeScanned
-                }
-                barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-              >
-                <View style={styles.overlay}>
-                  <View style={styles.scanFrame} />
+            <CameraView
+              style={styles.camera}
+              facing={facing}
+              onBarcodeScanned={
+                isPausedRef.current ? undefined : handleBarCodeScanned
+              }
+              barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+            >
+              <View style={styles.overlay}>
+                <View style={styles.scanFrame} />
 
-                  <TouchableOpacity
-                    style={styles.flipButton}
-                    onPress={toggleCameraFacing}
-                  >
-                    <Text style={styles.flipButtonText}>🔄</Text>
-                  </TouchableOpacity>
-                </View>
-              </CameraView>
-            ) : (
-              <View style={styles.pausedOverlay}>
-                <Text style={styles.pausedTitle}>Processing scanned data...</Text>
-                <Text style={styles.pausedSubtitle}>
-                  Resuming in {countdown} seconds
-                </Text>
+                <TouchableOpacity
+                  style={styles.flipButton}
+                  onPress={toggleCameraFacing}
+                >
+                  <Text style={styles.flipButtonText}>🔄</Text>
+                </TouchableOpacity>
               </View>
-            )}
+            </CameraView>
           </View>
         </View>
       </ScrollView>
@@ -491,7 +555,7 @@ const handleProceed = async () => {
       <Modal animationType="fade" transparent visible={showConfirmation}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            {/* NEW: Custom Input entry point */}
+            {/* Custom Input entry point */}
             <TouchableOpacity
               style={styles.customInputButton}
               onPress={() => setShowPeopleModal(true)}
@@ -797,7 +861,7 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
 
-  // 🔹 Custom Input Button on top of confirmation modal
+  // Custom Input Button on top of confirmation modal
   customInputButton: {
     alignSelf: "flex-end",
     marginBottom: 8,
@@ -819,7 +883,7 @@ const styles = StyleSheet.create({
     color: "#555",
   },
 
-  // 🔹 People count modal
+  // People count modal
   peopleModalContent: {
     width: "90%",
     maxWidth: 400,

@@ -304,7 +304,7 @@ export default function Login() {
 
   return (
     <LinearGradient
-      colors={["#ff9a9e", "#8e44ad", "#fbc531"]}
+      colors={["#ff9a9e", "#8e44ad", "#85f9ffff"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
@@ -325,7 +325,7 @@ export default function Login() {
             style={{ opacity: fade, transform: [{ translateY: slideY }] }}
           >
             <Animated.Image
-              source={require("@/assets/images/gfl-logo.png")}
+              source={require("@/assets/images/logo.png")}
               style={{
                 width: 300,
                 height: 250,
@@ -354,7 +354,7 @@ export default function Login() {
 
             {/* Login Button */}
             <TouchableOpacity
-              className="bg-blue-600 p-4 rounded-lg mt-6 flex-row justify-center items-center"
+              className="bg-pink-600 p-4 rounded-lg mt-6 flex-row justify-center items-center"
               onPress={handleLogin}
               activeOpacity={0.9}
               disabled={isLoggingIn}
@@ -511,7 +511,7 @@ export default function Login() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={{
-                  backgroundColor: '#007AFF',
+                  backgroundColor: '#f95f5fff',
                   padding: 10,
                   borderRadius: 5,
                 }}
