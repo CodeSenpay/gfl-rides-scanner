@@ -166,14 +166,14 @@ export default function Login() {
         console.log(filteredStations);
         setStations(filteredStations);
       } else {
-        console.error("Invalid stations response:", response.data);
+        console.log("Invalid stations response:", response.data);
         setStations([]);
         setStationsError(
           response.data?.message || "The API did not return any stations."
         );
       }
     } catch (error: any) {
-      console.error("Error fetching stations:", error);
+      console.log("Error fetching stations:", error?.message);
       const reason = error?.response?.status
         ? `Error ${error.response.status}`
         : error?.message || "Request failed";
@@ -295,9 +295,9 @@ export default function Login() {
         router.replace("/");
       }
     } catch (e: any) {
-      console.error("Login Error:", e.code, "-", e.message);
+      console.log("Login Error:", e.code, "-", e.message);
       if (e.response) {
-        console.error("Status:", e.response.status, "Data:", e.response.data);
+        console.log("Status:", e.response.status, "Data:", e.response.data);
       }
 
       // Handle network errors
