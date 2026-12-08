@@ -3,8 +3,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
 import * as SecureStore from "expo-secure-store";
 
-// Default base URL - empty by default, must be configured by user
-const DEFAULT_BASE_URL = "localhost";
+// Default base URL, used until one is saved in the login settings.
+// Includes the /api prefix the server mounts its routes under.
+// On an Android phone/emulator, "localhost" is the device itself: run
+// `adb reverse tcp:3000 tcp:3000` so it forwards to this PC, or use the PC's LAN IP.
+const DEFAULT_BASE_URL = "http://localhost:3000/api";
 
 // Create axios instance
 export const api = axios.create({

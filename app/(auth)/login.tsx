@@ -4,12 +4,14 @@ import {
 } from "@/src/components/toastMessage";
 import { useAuth } from "@/src/context/AuthContext";
 import { apiUrlService } from "@/src/services/apiClient";
+import { logoService } from "@/src/services/logoService";
 import axios from "axios";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   Easing,
   KeyboardAvoidingView,
@@ -42,6 +44,7 @@ export default function Login() {
   const [showStationPicker, setShowStationPicker] = useState(false);
   const [stations, setStations] = useState<StationProps[]>([]);
   const [loadingStations, setLoadingStations] = useState(false);
+  const [stationsError, setStationsError] = useState<string | null>(null);
   const [stationName, setStationName] = useState<string>();
   const [stationType,setStationType] = useState<string>();
   const [stationPrice, setStationPrice] = useState<string>();
@@ -49,6 +52,8 @@ export default function Login() {
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [password, setPassword] = useState('');
   const [passwordError, setPasswordError] = useState(false);
+  const [logoUri, setLogoUri] = useState<string | null>(null);
+  const [isPickingLogo, setIsPickingLogo] = useState(false);
   const { login } = useAuth();
 
   const router = useRouter();
@@ -66,24 +71,50 @@ export default function Login() {
       setStation(savedStation);
       setStationName(saveStationName);
       setStationPrice(saveStationPrice);
+      setLogoUri(await logoService.getLogo());
     } catch (error) {
       console.error("Error loading API URL:", error);
     }
   };
 
+  const changeLogo = async () => {
+    if (isPickingLogo) return;
+    setIsPickingLogo(true);
+    try {
+      const uri = await logoService.pickLogo();
+      if (uri) {
+        setLogoUri(uri);
+        showSuccessMessage("Logo Updated", "The login logo has been changed.");
+      }
+    } catch (error) {
+      console.error("Error changing logo:", error);
+      Alert.alert("Error", "Failed to change the logo.");
+    } finally {
+      setIsPickingLogo(false);
+    }
+  };
+
+  const resetLogo = async () => {
+    await logoService.resetLogo();
+    setLogoUri(null);
+    showSuccessMessage("Logo Reset", "The default logo has been restored.");
+  };
+
   const saveApiUrl = async () => {
     try {
-      if (tempApiUrl.trim() === "") {
-        showErrorMessage("Validation Error", "API URL cannot be empty.");
+      const url = normalizeUrl(tempApiUrl);
+      if (url === "") {
+        Alert.alert("Validation Error", "API URL cannot be empty.");
         return;
       }
       await apiUrlService.setType(stationType || "");
-      await apiUrlService.setBaseUrl(tempApiUrl);
+      await apiUrlService.setBaseUrl(url);
       await apiUrlService.setStation(tempStation);
       await apiUrlService.setStationName(stationName);
       await apiUrlService.setStationPrice(stationPrice);
       console.log(`Station Price: ${stationPrice}`)
-      setApiBaseUrl(tempApiUrl);
+      setApiBaseUrl(url);
+      setTempApiUrl(url);
       setStation(tempStation);
       setShowSettingsModal(false);
       showSuccessMessage(
@@ -96,11 +127,27 @@ export default function Login() {
     }
   };
 
-  const fetchStations = async (baseUrl: string) => {
+  // Trim spaces and trailing slashes so `${url}/report/...` doesn't become `//report`.
+  const normalizeUrl = (url: string) => url.trim().replace(/\/+$/, "");
+
+  // Errors are shown inside the settings modal, not as a toast:
+  // toasts render behind an open <Modal> on Android.
+  const fetchStations = async (rawUrl: string) => {
+    const baseUrl = normalizeUrl(rawUrl);
     console.log("Fetching stations...");
     console.log(`URL: ${baseUrl}`);
 
-    if (!baseUrl || baseUrl.trim() === "") {
+    setStationsError(null);
+    if (!baseUrl) {
+      setStations([]);
+      setStationsError("Enter the API URL to load stations.");
+      return;
+    }
+    if (!/^https?:\/\//i.test(baseUrl)) {
+      setStations([]);
+      setStationsError(
+        "The URL must start with http:// (e.g. http://192.168.1.6:3000/api)."
+      );
       return;
     }
     setLoadingStations(true);
@@ -119,12 +166,18 @@ export default function Login() {
         console.log(filteredStations);
         setStations(filteredStations);
       } else {
-        console.error("Invalid stations response format");
+        console.error("Invalid stations response:", response.data);
         setStations([]);
+        setStationsError(
+          response.data?.message || "The API did not return any stations."
+        );
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error fetching stations:", error);
-      showErrorMessage("Error", "Failed to fetch stations from API");
+      const reason = error?.response?.status
+        ? `Error ${error.response.status}`
+        : error?.message || "Request failed";
+      setStationsError(`Cannot reach ${baseUrl}/report/get-rides (${reason}).`);
       setStations([]);
     } finally {
       setLoadingStations(false);
@@ -325,7 +378,9 @@ export default function Login() {
             style={{ opacity: fade, transform: [{ translateY: slideY }] }}
           >
             <Animated.Image
-              source={require("@/assets/images/logo.png")}
+              source={
+                logoUri ? { uri: logoUri } : require("@/assets/images/logo.png")
+              }
               style={{
                 width: 300,
                 height: 250,
@@ -401,8 +456,10 @@ export default function Login() {
               placeholderTextColor="#999"
               value={tempApiUrl}
               onChangeText={setTempApiUrl}
+              onEndEditing={() => fetchStations(tempApiUrl)}
               autoCapitalize="none"
               autoCorrect={false}
+              keyboardType="url"
             />
 
             <Text className="text-gray-600 mb-2">Station</Text>
@@ -422,6 +479,51 @@ export default function Login() {
                 </Text>
               </TouchableOpacity>
             )}
+            {!loadingStations && stations.length === 0 && (
+              <TouchableOpacity
+                className="-mt-2 mb-4"
+                onPress={() => fetchStations(tempApiUrl)}
+                activeOpacity={0.7}
+              >
+                {stationsError && (
+                  <Text className="text-red-600 text-sm mb-1">
+                    {stationsError}
+                  </Text>
+                )}
+                <Text className="text-blue-600 text-sm">
+                  {stationsError ? "Tap to retry" : "No stations loaded — tap to retry"}
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            <Text className="text-gray-600 mb-2">Login Logo</Text>
+            <View className="flex-row gap-3 mb-6">
+              <TouchableOpacity
+                className="flex-1 bg-pink-600 p-3 rounded-lg flex-row justify-center items-center"
+                onPress={changeLogo}
+                activeOpacity={0.8}
+                disabled={isPickingLogo}
+              >
+                {isPickingLogo ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text className="text-white text-center font-semibold">
+                    Change Logo
+                  </Text>
+                )}
+              </TouchableOpacity>
+              {logoUri && (
+                <TouchableOpacity
+                  className="flex-1 bg-gray-200 p-3 rounded-lg"
+                  onPress={resetLogo}
+                  activeOpacity={0.8}
+                >
+                  <Text className="text-gray-700 text-center font-semibold">
+                    Use Default
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
 
             <View className="flex-row gap-3">
               <TouchableOpacity
