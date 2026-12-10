@@ -1,3 +1,4 @@
+import AppLogo from "@/src/components/AppLogo";
 import { useAuth } from "@/src/context/AuthContext";
 import { apiUrlService } from "@/src/services/apiClient";
 import { Ionicons } from "@expo/vector-icons";
@@ -5,7 +6,7 @@ import axios from "axios";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 interface StationProps {
   rNo: number;
@@ -108,10 +109,9 @@ export default function Dashboard() {
     >
       <View className="flex-1 justify-center items-center p-8 gap-4">
         {/* Logo */}
-        <Image
-          source={require("@/assets/images/logo.png")}
+        <AppLogo
+          fallback={require("@/assets/images/logo.png")}
           style={{ width: 200, height: 180, marginBottom: 50 }}
-          resizeMode="contain"
         />
         {/* Welcome Text */}
         <View className="items-center mb-4">

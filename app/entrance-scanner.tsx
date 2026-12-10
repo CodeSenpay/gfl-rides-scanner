@@ -2,6 +2,7 @@ import {
   showErrorMessage,
   showSuccessMessage,
 } from "@/src/components/toastMessage";
+import AppLogo from "@/src/components/AppLogo";
 import { useAuth } from "@/src/context/AuthContext";
 import { apiUrlService } from "@/src/services/apiClient";
 import axios from "axios";
@@ -12,7 +13,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   Animated,
   Easing,
-  Image,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -255,10 +255,9 @@ export default function EntranceScannerScreen() {
         <Text style={styles.backButtonText}>← Back</Text>
       </TouchableOpacity>
       <View className="flex-1 justify-center items-center p-8">
-        <Image
-          source={require("@/assets/images/gfl-logo.png")}
+        <AppLogo
+          fallback={require("@/assets/images/gfl-logo.png")}
           style={{ width: 200, height: 180, marginBottom: 40 }}
-          resizeMode="contain"
         />
           <Text className="text-white text-lg font-medium mb-3">
             Operator Incharge

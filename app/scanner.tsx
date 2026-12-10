@@ -2,6 +2,7 @@ import {
   showErrorMessage,
   showSuccessMessage,
 } from "@/src/components/toastMessage";
+import AppLogo from "@/src/components/AppLogo";
 import { useAuth } from "@/src/context/AuthContext";
 import { apiUrlService } from "@/src/services/apiClient";
 import axios from "axios";
@@ -18,7 +19,6 @@ import React, {
 import {
   Animated,
   Easing,
-  Image,
   Modal,
   Platform,
   ScrollView,
@@ -481,11 +481,10 @@ export default function ScannerScreen() {
         bounces={false}
       >
         <View style={styles.mainContainer}>
-          <Image
-            source={require("@/assets/images/logo.png")}
-            style={{ width: 200, height: 160, marginBottom: 10 }}
-            resizeMode="contain"
-          />
+          <AppLogo
+          fallback={require("@/assets/images/logo.png")}
+          style={{ width: 200, height: 160, marginBottom: 10 }}
+        />
 
           {/* LAST SCANNED */}
           {scannedData && (
